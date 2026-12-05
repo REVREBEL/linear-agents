@@ -202,3 +202,16 @@ For ABR-18 OpenRouter shadow inference, HTTP 429 is distinguished from
 generic transient failures. A rate-limited batch stops after its first
 durable attempt, preserving the rest of the active queue for subsequent
 operator-controlled runs.
+
+## ABR-18 M2 — Independent model decision-quality acceptance
+
+`event-intelligence-quality.mjs` is a read-only, offline evaluation adapter
+for already-persisted advisory shadow decisions. It never calls the model,
+modifies Bridge events, or dispatches agents. Independent human-reviewed labels
+must carry the exact delivery/source digest binding, adjudicated decision and
+intent, evidence reference and review date. The evaluator checks owner-only
+files and immutable receipt integrity, and explicitly reports `not_evaluated`
+with null accuracy when the sample has no successful independently labeled
+model outputs. Stale labels, duplicate labels and tampered receipts cannot
+silently count as classification accuracy. See
+[ABR-18 shadow acceptance](../agents/bridge/event-intelligence/SHADOW-MODEL.md).

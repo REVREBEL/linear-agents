@@ -703,3 +703,16 @@ and `integrations/README.md`.
 
 The EventIntelligence shadow runner reuses the existing `OPENROUTER_API_KEY`
 from its invoking shell; it does not require an additional model-specific key.
+
+## ABR-18 independent quality evaluation (shadow-only)
+
+`npm run event-intelligence:quality:test` runs deterministic fixtures for
+the protected, read-only model-decision evaluator. The operator-only
+`npm run event-intelligence:quality:report` reads isolated replay receipts,
+and optionally a separately adjudicated 0600 JSONL label file; it never
+treats deterministic fallback decisions as verified outcomes. A missing
+verified labeled sample produces `qualityStatus=not_evaluated` and null
+accuracy rather than a guessed score. The report requires
+`EVENT_INTELLIGENCE_MODE=shadow` and `EVENT_INTELLIGENCE_REPLAY_ROOT`;
+details live in
+[ABR-18 shadow model documentation](agents/bridge/event-intelligence/SHADOW-MODEL.md).
