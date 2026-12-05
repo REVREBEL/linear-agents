@@ -87,3 +87,9 @@ adapter, GitHub or Linear credentials, or production execution fallback.
 Unknown/expired/foreign/terminal jobs fail closed. Durable transport outcomes
 belong to `packages/agent-connect/bridge/host-dispatch.mjs`; text from an
 agent response is never a completion or GitHub approval receipt.
+
+The ABR-106 review hardening binds `operationId`, canonical
+`organizationId`, `repositoryRoot` and `branch`, and re-reads the
+canonical active job immediately before local provider send. The dispatcher
+retains failed or uncertain operation claims; no admission is inferred
+from a task prompt or receipt alone.

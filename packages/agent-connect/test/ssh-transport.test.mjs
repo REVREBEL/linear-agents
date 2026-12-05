@@ -51,3 +51,21 @@ test('SSH transport returns only matching acknowledged replies', async () => {
   await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', conversationId, spawnImpl: fakeSpawn({wrongId:true}) }), /rejected/);
   await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', conversationId, spawnImpl: fakeSpawn({error:'connection lost'}) }), /transport failed/);
 });
+
+test('SSH request validates escaped serialized envelope size before spawning', async () => {
+  await assert.rejects(remoteCall({
+    env, operation: 'send', conversationId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    message: 'x' + '\n'.repeat(11000),
+    spawnImpl: () => { throw new Error('Should not launch'); },
+  }), /Serialized SSH request too large/);
+});
+
+test('read-only SSH lookup uses the same correlation ID without invoking a model', async () => {
+  const conversationId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const response = await remoteCall({
+    env, operation: 'lookup', conversationId,
+    requestId: '11111111-2222-4333-8444-555555555555',
+    message: 'recover prior result', spawnImpl: fakeSpawn(),
+  });
+  assert.equal(response.text, 'Reply');
+});

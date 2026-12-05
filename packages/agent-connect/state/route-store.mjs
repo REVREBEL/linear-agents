@@ -107,24 +107,36 @@ async function withRoutesLock(chatDir, work) {
   }
 }
 
+async function syncDir(dir) {
+  const fd = await fs.open(dir, 'r');
+  try { await fd.sync(); } finally { await fd.close(); }
+}
 async function writeRoutesAtomic(chatDir, store) {
   const { bridgeDir, indexFile } = routesPaths(chatDir);
   await fs.mkdir(bridgeDir, { recursive: true });
   const tmpFile = `${indexFile}.${randomUUID()}.tmp`;
   try {
-    await fs.writeFile(tmpFile, `${JSON.stringify(store, null, 2)}\n`,
-      { flag: 'wx', mode: 0o600 });
+    const fd = await fs.open(tmpFile, 'wx', 0o600);
+    try {
+      await fd.writeFile(`${JSON.stringify(store, null, 2)}\n`);
+      await fd.sync();
+    } finally { await fd.close(); }
     await fs.rename(tmpFile, indexFile);
+    await syncDir(bridgeDir);
   } catch (error) {
     await fs.rm(tmpFile, { force: true });
     throw error;
   }
 }
-
 async function appendRouteEvent(chatDir, event) {
   const { bridgeDir, logFile } = routesPaths(chatDir);
   await fs.mkdir(bridgeDir, { recursive: true });
-  await fs.appendFile(logFile, `${JSON.stringify(event)}\n`, { mode: 0o600 });
+  const fd = await fs.open(logFile, 'a', 0o600);
+  try {
+    await fd.writeFile(`${JSON.stringify(event)}\n`);
+    await fd.sync();
+  } finally { await fd.close(); }
+  await syncDir(bridgeDir);
 }
 
 export async function startRoute({ chatDir, sourceId, targetIds = [], env }) {
@@ -194,6 +206,7 @@ export async function linkRoute({ chatDir, sourceId, targetId, conversationId, p
 }
 
 export async function updateRouteTurn({ chatDir, routeId, routeIdOrConvId, lastAgentId, nextAgentId = null, status = 'active', increment = true, sourceId, env }) {
+  if (!routeId && !routeIdOrConvId) throw Error('Route ID or conversation ID required');
   return withRoutesLock(chatDir, async () => {
     const store = await readRoutes(chatDir);
     const routeKey = routeId || routeIdOrConvId;

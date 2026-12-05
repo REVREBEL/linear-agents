@@ -82,17 +82,19 @@ export function discoverSidecarUrl() {
   });
 }
 
-function runDaemon(args, env, daemonUrl = '') {
+function runDaemon(args, env, daemonUrl = '', signal) {
   return new Promise((resolve) => {
     const finalArgs = daemonUrl ? [...args, '--daemon-url', daemonUrl] : args;
     const child = spawn(env.OD_BIN, [env.OD_CLI, ...finalArgs], {
       env: buildDaemonEnv(env),
+      ...(signal ? { signal } : {}),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d.toString(); });
     child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', () => resolve({ code: 1, stdout, stderr: 'OD_ABORT_OR_SPAWN_FAILED' }));
     child.on('close', (code) => resolve({ code: code ?? 1, stdout, stderr }));
   });
 }
@@ -114,6 +116,14 @@ export function parseOdNdjson(ndjson) {
   return stripControlTags(chunks.join(''));
 }
 
+async function savePrivate(file, contents) {
+  const fd = await fs.open(file, 'w', 0o600);
+  try {
+    await fd.chmod(0o600);
+    await fd.writeFile(contents, 'utf8');
+  } finally { await fd.close(); }
+}
+
 export const adapter = {
   id: 'od',
   name: 'Open Design',
@@ -122,7 +132,8 @@ export const adapter = {
     requireOdVars(env);
     const sanitized = sanitizeForOpenDesign(message);
     const outDir = path.join(env.CHAT_DIR, 'opendesign');
-    await fs.mkdir(outDir, { recursive: true });
+    await fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(outDir, 0o700);
 
     const args = ['run', 'start'];
     if (env.OD_PROJECT_ID) args.push('--project', env.OD_PROJECT_ID);
@@ -136,7 +147,7 @@ export const adapter = {
     for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
       if (!env.OD_DAEMON_URL) await ensureDaemon(env.OD_SOCK_PATH);
       const daemonUrl = env.OD_DAEMON_URL || await discoverSidecarUrl();
-      lastOut = await runDaemon(args, env, daemonUrl);
+      lastOut = await runDaemon(args, env, daemonUrl, signal);
       const combined = `${lastOut.stderr}\n${lastOut.stdout}`;
 
       if (/Input tokens exceed the model context limit|STRATEGY_HANDOFF_PREPARATION_FAILED/.test(combined)) {
@@ -156,12 +167,12 @@ export const adapter = {
       throw new Error('Timed out waiting for Open Design daemon.');
     }
 
-    await fs.writeFile(path.join(outDir, 'response.ndjson'), lastOut.stdout, 'utf8');
+    await savePrivate(path.join(outDir, 'response.ndjson'), lastOut.stdout);
     const clean = parseOdNdjson(lastOut.stdout);
     if (!clean) {
       throw new Error(`Open Design returned an empty response. Check ${path.join(outDir, 'response.ndjson')}`);
     }
-    await fs.writeFile(path.join(outDir, 'response.md'), `${clean}\n`, 'utf8');
+    await savePrivate(path.join(outDir, 'response.md'), `${clean}\n`);
     return clean;
   },
 
