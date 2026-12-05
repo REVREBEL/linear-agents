@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 export const ROUTE_CMD_IDS = {
   chatgbt: 'chatgpt',
@@ -75,12 +76,49 @@ export async function readRoutes(chatDir) {
   }
 }
 
+// The lock directory is created atomically by the filesystem, not scoped to
+// this Node process. Never unlink a lock owned by another process, and never
+// silently break an abandoned lock: an uncertain owner must be reconciled.
+const LOCK_TIMEOUT_MS = 20000;
+async function withRoutesLock(chatDir, work) {
+  const { bridgeDir, indexFile } = routesPaths(chatDir);
+  await fs.mkdir(bridgeDir, { recursive: true });
+  const lockDir = indexFile + '.lock';
+  const started = Date.now();
+  let acquired = false;
+  while (!acquired) {
+    try {
+      await fs.mkdir(lockDir, { mode: 0o700 });
+      acquired = true;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      if (Date.now() - started >= LOCK_TIMEOUT_MS)
+        throw new Error('Route index is locked; inspect the owner before recovering an abandoned lock');
+      await new Promise(resolve => setTimeout(resolve, 8 + Math.floor(Math.random() * 24)));
+    }
+  }
+  try {
+    await fs.writeFile(path.join(lockDir, 'owner.json'),
+      JSON.stringify({ pid: process.pid, acquiredAt: new Date().toISOString() }) + '\n',
+      { flag: 'wx', mode: 0o600 });
+    return await work();
+  } finally {
+    await fs.rm(lockDir, { recursive: true, force: true });
+  }
+}
+
 async function writeRoutesAtomic(chatDir, store) {
   const { bridgeDir, indexFile } = routesPaths(chatDir);
   await fs.mkdir(bridgeDir, { recursive: true });
-  const tmpFile = `${indexFile}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmpFile, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });
-  await fs.rename(tmpFile, indexFile);
+  const tmpFile = `${indexFile}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tmpFile, `${JSON.stringify(store, null, 2)}\n`,
+      { flag: 'wx', mode: 0o600 });
+    await fs.rename(tmpFile, indexFile);
+  } catch (error) {
+    await fs.rm(tmpFile, { force: true });
+    throw error;
+  }
 }
 
 async function appendRouteEvent(chatDir, event) {
@@ -94,7 +132,7 @@ export async function startRoute({ chatDir, sourceId, targetIds = [], env }) {
   const created_id = toRouteCmdId(sourceId);
   const target_id = targetIds.length > 0 ? targetIds.map(toRouteCmdId).join(',') : null;
   const { source_conversation_id, source_project_id } = extractSourceIds(sourceId, env);
-  const route_id = `rt_${Date.now()}_${(source_conversation_id || created_id).slice(0, 8)}`;
+  const route_id = `rt_${Date.now()}_${randomUUID()}`;
 
   const record = {
     route_id,
@@ -110,21 +148,23 @@ export async function startRoute({ chatDir, sourceId, targetIds = [], env }) {
     updated_at: now,
   };
 
-  const store = await readRoutes(chatDir);
-  store.by_route[route_id] = record;
-  if (source_conversation_id) {
-    store.by_conversation[source_conversation_id] = route_id;
-  }
-  await writeRoutesAtomic(chatDir, store);
-  await appendRouteEvent(chatDir, { event: 'route_start', ...record });
-  return record;
+  return withRoutesLock(chatDir, async () => {
+    const store = await readRoutes(chatDir);
+    store.by_route[route_id] = record;
+    if (source_conversation_id) {
+      store.by_conversation[source_conversation_id] = route_id;
+    }
+    await writeRoutesAtomic(chatDir, store);
+    await appendRouteEvent(chatDir, { event: 'route_start', ...record });
+    return record;
+  });
 }
 
 export async function linkRoute({ chatDir, sourceId, targetId, conversationId, projectId = '' }) {
   const now = new Date().toISOString();
   const watchCmd = toRouteCmdId(sourceId);
   const targetCmd = toRouteCmdId(targetId);
-  const route_id = `rt_${Date.now()}_${(conversationId || watchCmd).slice(0, 8)}`;
+  const route_id = `rt_${Date.now()}_${randomUUID()}`;
 
   const record = {
     route_id,
@@ -141,57 +181,59 @@ export async function linkRoute({ chatDir, sourceId, targetId, conversationId, p
     updated_at: now,
   };
 
-  const store = await readRoutes(chatDir);
-  store.by_route[route_id] = record;
-  if (conversationId) {
-    store.by_conversation[conversationId] = route_id;
-  }
-  await writeRoutesAtomic(chatDir, store);
-  await appendRouteEvent(chatDir, { event: 'route_link', ...record });
-  return record;
+  return withRoutesLock(chatDir, async () => {
+    const store = await readRoutes(chatDir);
+    store.by_route[route_id] = record;
+    if (conversationId) {
+      store.by_conversation[conversationId] = route_id;
+    }
+    await writeRoutesAtomic(chatDir, store);
+    await appendRouteEvent(chatDir, { event: 'route_link', ...record });
+    return record;
+  });
 }
 
-export async function updateRouteTurn({ chatDir, routeId, lastAgentId, nextAgentId = null, status = 'active', increment = true, sourceId, env }) {
-  const store = await readRoutes(chatDir);
-  const record = store.by_route[routeId];
-  if (!record) return null;
-
-  if (!record.source_conversation_id && sourceId && env) {
-    const { source_conversation_id } = extractSourceIds(sourceId, env);
-    if (source_conversation_id) {
-      record.source_conversation_id = source_conversation_id;
-      store.by_conversation[source_conversation_id] = routeId;
+export async function updateRouteTurn({ chatDir, routeId, routeIdOrConvId, lastAgentId, nextAgentId = null, status = 'active', increment = true, sourceId, env }) {
+  return withRoutesLock(chatDir, async () => {
+    const store = await readRoutes(chatDir);
+    const routeKey = routeId || routeIdOrConvId;
+    const resolvedRouteId = store.by_route[routeKey] ? routeKey : store.by_conversation[routeKey];
+    const record = store.by_route[resolvedRouteId];
+    if (!record) return null;
+  
+    if (!record.source_conversation_id && sourceId && env) {
+      const { source_conversation_id } = extractSourceIds(sourceId, env);
+      if (source_conversation_id) {
+        record.source_conversation_id = source_conversation_id;
+        store.by_conversation[source_conversation_id] = resolvedRouteId;
+      }
     }
-  }
-
-  if (increment) record.total_turns += 1;
-  if (lastAgentId) record.last_turn_id = toRouteCmdId(lastAgentId);
-  record.next_turn_id = nextAgentId ? toRouteCmdId(nextAgentId) : null;
-  record.status = status;
-  record.updated_at = new Date().toISOString();
-
-  await writeRoutesAtomic(chatDir, store);
-  await appendRouteEvent(chatDir, {
-    event: status === 'completed' || status === 'archived' ? 'route_end' : 'route_turn',
-    route_id: routeId,
-    total_turns: record.total_turns,
-    last_turn_id: record.last_turn_id,
-    next_turn_id: record.next_turn_id,
-    status: record.status,
-    updated_at: record.updated_at,
+  
+    if (increment) record.total_turns += 1;
+    if (lastAgentId) record.last_turn_id = toRouteCmdId(lastAgentId);
+    record.next_turn_id = nextAgentId ? toRouteCmdId(nextAgentId) : null;
+    record.status = status;
+    record.updated_at = new Date().toISOString();
+  
+    await writeRoutesAtomic(chatDir, store);
+    await appendRouteEvent(chatDir, {
+      event: status === 'completed' || status === 'archived' ? 'route_end' : 'route_turn',
+      route_id: resolvedRouteId,
+      total_turns: record.total_turns,
+      last_turn_id: record.last_turn_id,
+      next_turn_id: record.next_turn_id,
+      status: record.status,
+      updated_at: record.updated_at,
+    });
+    return record;
   });
-  return record;
 }
 
 export async function closeRoute({ chatDir, routeIdOrConvId, status = 'completed' }) {
-  const store = await readRoutes(chatDir);
-  const routeId = store.by_route[routeIdOrConvId]
-    ? routeIdOrConvId
-    : store.by_conversation[routeIdOrConvId];
-  if (!routeId) return null;
+  // Resolve the conversation mapping while holding the update lock.
   return updateRouteTurn({
     chatDir,
-    routeId,
+    routeIdOrConvId,
     nextAgentId: null,
     status,
     increment: false,

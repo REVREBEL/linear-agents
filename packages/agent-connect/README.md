@@ -82,3 +82,25 @@ native conversation identifier before invoking each adapter. The Linear
 agent session ID and native conversation identifier are never conflated. Remote GPT calls require the
 existing Ubuntu-to-Mac SSH transport; local saved default conversation IDs are
 never used for Bridge-scoped messages.
+
+## Cross-process route-index consistency
+
+All route-index mutations (`startRoute`, `linkRoute`, `updateRouteTurn`,
+and `closeRoute`) serialize the entire read–modify–write transaction with
+a filesystem-exclusive `routes.json.lock` directory. This works across
+independent Node processes sharing the same local route directory, rather
+than only within one process. The durable index is written to a UUID-named,
+exclusive-mode temporary file before atomic rename, and log appends occur
+while holding the same lock. Route IDs also use UUIDs.
+
+Lock acquisition waits up to 20 seconds and fails closed when an abandoned
+or contended lock cannot be safely resolved. The implementation never steals
+an existing lock; an operator should inspect its `owner.json` rather than
+unconditionally delete it. `routes.jsonl` remains an event log rather than
+a transactional database with the index. A storage error between the index
+rename and log append requires reconciliation.
+
+`route-store-concurrency.test.mjs` exercises concurrent same-process and
+cross-process creation/link/update/close operations with separate source
+conversation IDs and verifies there are no lost updates, duplicate route
+IDs, index/log omissions or leftover transient files on success.
