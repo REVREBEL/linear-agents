@@ -200,7 +200,7 @@ export async function updateRouteTurn({ chatDir, routeId, routeIdOrConvId, lastA
     const resolvedRouteId = store.by_route[routeKey] ? routeKey : store.by_conversation[routeKey];
     const record = store.by_route[resolvedRouteId];
     if (!record) return null;
-  
+
     if (!record.source_conversation_id && sourceId && env) {
       const { source_conversation_id } = extractSourceIds(sourceId, env);
       if (source_conversation_id) {
@@ -208,13 +208,13 @@ export async function updateRouteTurn({ chatDir, routeId, routeIdOrConvId, lastA
         store.by_conversation[source_conversation_id] = resolvedRouteId;
       }
     }
-  
+
     if (increment) record.total_turns += 1;
     if (lastAgentId) record.last_turn_id = toRouteCmdId(lastAgentId);
     record.next_turn_id = nextAgentId ? toRouteCmdId(nextAgentId) : null;
     record.status = status;
     record.updated_at = new Date().toISOString();
-  
+
     await writeRoutesAtomic(chatDir, store);
     await appendRouteEvent(chatDir, {
       event: status === 'completed' || status === 'archived' ? 'route_end' : 'route_turn',
