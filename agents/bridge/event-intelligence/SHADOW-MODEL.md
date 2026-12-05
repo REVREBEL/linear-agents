@@ -76,3 +76,14 @@ never creates an agent handoff.
 replay-metrics fixtures. Decision agreement counts describe differences
 between the deterministic fallback and a separately executed model,
 **not** accuracy against independently labeled review outcomes.
+
+## Provider rate-limit acceptance (M1)
+
+The real OpenRouter shadow probe returned HTTP 429 for the configured
+`google/gemma-4-26b-a4b-it:free` candidate. This is a provider rate-limit
+signal, not a successful model decision. A bounded operator invocation uses
+`OPENROUTER_API_KEY` sourced from `load_op_env`, and
+`EVENT_INTELLIGENCE_SHADOW_LIMIT` defaults to **1** inference per run.
+When OpenRouter responds with HTTP 429, the batch records one immutable,
+retryable attempt and stops rather than consuming retries across the backlog.
+No alternate paid model, agent dispatch or production deployment is enabled.

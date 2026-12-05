@@ -281,3 +281,42 @@ test('batch scan is bounded and does not retry same failing event within one run
     }),summary(1,0,1));
     assert.equal(calls,1);
   }));
+
+test('HTTP 429 preserves rate-limit classification without leaking provider body',async()=>{
+  const client=createOpenRouterTriageClient({
+    apiKey:'fixture-secret-123456789',
+    fetchImpl:async()=>new Response(
+      JSON.stringify({error:{message:'do not expose private provider payload'}}),
+      {status:429,headers:{'content-type':'application/json'}}),
+  });
+  await assert.rejects(client.classify(allowedInput),
+    {message:'EVENT_INTELLIGENCE_MODEL_RATE_LIMITED'});
+});
+
+test('a provider rate limit stops the current batch after one durable attempt',async()=>
+  fixture(async(root,first)=>{
+    const next=normalizeVerifiedGithubEvent({
+      delivery:'abr18-second-rate-limit-event',event:'pull_request',action:'opened',
+      repository:'REVREBEL/linear-agents',number:299,
+      headSha:'b'.repeat(40),installationId:42,
+      actorLogin:'coding-agent',prAuthorLogin:'coding-agent',
+    },'chatgpt');
+    await recordEventIntelligenceShadow(root,next,classifyEventIntelligence(next));
+    let calls=0;
+    const result=await evaluateEventIntelligenceShadow({
+      jobsDir:root,client:{classify:async()=>{
+        calls++;throw Error('EVENT_INTELLIGENCE_MODEL_RATE_LIMITED');
+      }},limit:20,
+    });
+    assert.deepEqual(result,{processed:1,duplicates:0,unavailable:1,
+      invalid:0,rateLimited:true});
+    assert.equal(calls,1);
+    const remaining=await fs.readdir(path.join(root,'event-intelligence','shadow'));
+    assert.equal(remaining.length,2);
+    const attempts=path.join(root,'event-intelligence','model-attempts');
+    const attemptsTotal=(await Promise.all(
+      (await fs.readdir(attempts)).map(async name=>
+        (await fs.readdir(path.join(attempts,name))).length)))
+      .reduce((a,b)=>a+b,0);
+    assert.equal(attemptsTotal,1);
+  }));

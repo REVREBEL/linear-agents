@@ -197,3 +197,8 @@ fresh GitHub verification or permission to review. It also reads the
 separate model-decision directory to report agreement counts without
 exposing event payloads. Empty model decisions mean that no real inference
 quality has been measured.
+
+For ABR-18 OpenRouter shadow inference, HTTP 429 is distinguished from
+generic transient failures. A rate-limited batch stops after its first
+durable attempt, preserving the rest of the active queue for subsequent
+operator-controlled runs.
