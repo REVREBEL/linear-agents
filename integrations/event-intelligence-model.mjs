@@ -111,7 +111,8 @@ export function createOpenRouterTriageClient({
           body:JSON.stringify(request),signal:AbortSignal.timeout(timeoutMs),
         });
       } catch { throw deny('TRANSIENT_INFERENCE'); }
-      if (response.status===429 || response.status>=500) throw deny('TRANSIENT_INFERENCE');
+      if (response.status===429) throw deny('RATE_LIMITED');
+      if (response.status>=500) throw deny('TRANSIENT_INFERENCE');
       if (!response.ok) throw deny('PERMANENT_PROVIDER_FAILURE');
       let parsed;
       try {
@@ -239,6 +240,7 @@ function assertSealed(record,deliveryHash,sourceHash) {
     throw deny('MODEL_RECEIPT_COLLISION');
 }
 function classifyError(error) {
+  if (error?.message?.includes('RATE_LIMITED')) return 'rate_limited';
   if (error?.message?.includes('TRANSIENT_INFERENCE') ||
       error?.name==='TimeoutError')
     return 'transient';
@@ -284,7 +286,7 @@ export async function evaluateEventIntelligenceShadow({
     await privateDirectory(dir,true);
     await syncDirectory(base);
   }
-  let processed=0,duplicates=0,unavailable=0,invalid=0;
+  let processed=0,duplicates=0,unavailable=0,invalid=0,rateLimited=false;
   for (const sourceName of ['shadow','linear-intake']) {
     const inputDir=path.join(base,sourceName);
     let iterator;
@@ -366,6 +368,12 @@ export async function evaluateEventIntelligenceShadow({
             await moveToArchive(input,archived);
           }
           processed++;
+          if (failure==='rate_limited') {
+            // Do not consume attempts for every queued event while the
+            // provider's free-model quota is exhausted.
+            rateLimited=true;
+            break;
+          }
         } finally {
           await fs.rm(claimDir,{recursive:true,force:true});
           await syncDirectory(lockRoot);
@@ -374,6 +382,8 @@ export async function evaluateEventIntelligenceShadow({
     } finally { await iterator.close().catch(error=>{
       if (error.code!=='ERR_DIR_CLOSED') throw error;
     }); }
+    if (rateLimited) break;
   }
-  return Object.freeze({processed,duplicates,unavailable,invalid});
+  return Object.freeze({processed,duplicates,unavailable,invalid,
+    ...(rateLimited ? {rateLimited:true} : {})});
 }

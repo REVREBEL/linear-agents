@@ -340,3 +340,9 @@ Bridge GitHub event journal, and `EVENT_INTELLIGENCE_REPLAY_ROOT`
 outside that journal's parent directory. Use
 `EVENT_INTELLIGENCE_MAX_EVENTS` (default 500) to bound rows inspected.
 It never calls a model, accesses a webhook token, or sends an agent task.
+
+The `event-intelligence-shadow-model.mjs` operator runner reads the existing
+`OPENROUTER_API_KEY` from the invoking environment. Set
+`EVENT_INTELLIGENCE_SHADOW_LIMIT` to an integer between 1 and 200 if more
+than the safe **1-event default** is required; HTTP 429 stops the batch after
+the first attempted inference without launching any agent.
