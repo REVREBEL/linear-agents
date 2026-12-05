@@ -5,6 +5,7 @@ import os from 'node:os';
 import { adapter as chatgpt } from '../adapters/chatgbt.mjs';
 import { loadEnv } from '../state/env-store.mjs';
 const ID = /^[a-f0-9-]{36}$/i;
+const CHAT_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 async function readRequest() {
   let input = '';
   for await (const chunk of process.stdin) {
@@ -16,7 +17,8 @@ async function readRequest() {
       !['ping', 'send'].includes(r.operation) ||
       typeof r.message !== 'string' || r.message.length > 16000 ||
       typeof r.conversationId !== 'string' || r.conversationId.length > 128 ||
-      (r.operation === 'send' && !r.message.trim())) throw Error('Invalid transport request');
+      (r.operation === 'send' && (!r.message.trim() || !CHAT_UUID.test(r.conversationId))))
+    throw Error('Invalid transport request');
   return r;
 }
 async function processRequest(r) {
@@ -41,7 +43,8 @@ async function processRequest(r) {
   const { createHash } = await import('node:crypto');
   const digest = createHash('sha256').update(JSON.stringify([r.message, r.conversationId])).digest('hex');
   const env = await loadEnv();
-  if (r.conversationId) env.CHATGPT_UUID = r.conversationId;
+  // Remote requests never inherit the Mac default conversation.
+  env.CHATGPT_UUID = r.conversationId;
   const result = await chatgpt.send({ message: r.message, env });
   const reply = { ok: true, requestId: r.requestId, text: result };
   await fs.writeFile(record, JSON.stringify({ digest, reply }), { mode: 0o600, flag: 'wx' });

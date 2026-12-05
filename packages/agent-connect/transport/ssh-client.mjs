@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 const HOST = /^[a-zA-Z0-9_.@-]+$/;
 const ABS_PATH = /^\/[a-zA-Z0-9_./ -]+$/;
 const REQUEST_ID = /^[a-f0-9-]{36}$/i;
+const CHAT_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 export function validateSshConfig(env) {
   const host = env.AGENT_CONNECT_SSH_HOST || '';
   const node = env.AGENT_CONNECT_REMOTE_NODE || '/usr/local/bin/node';
@@ -26,6 +27,8 @@ export async function remoteCall({ operation = 'send', message = '', conversatio
     throw Error('Invalid remote message');
   if (typeof conversationId !== 'string' || conversationId.length > 128)
     throw Error('Invalid conversation ID');
+  if (operation === 'send' && !CHAT_UUID.test(conversationId))
+    throw Error('Pinned remote ChatGPT conversation UUID required');
   const args = remoteArgs(env);
   return await new Promise((resolve, reject) => {
     const child = spawnImpl('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'] });

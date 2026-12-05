@@ -33,6 +33,10 @@ uses `OD_DAEMON_URL` and Linux-compatible `OD_BIN`, `OD_CLI`, and
 `OD_DATA_DIR`; do not bootstrap the macOS .app on Linux. Missing adapters
 should fail as unavailable rather than silently dispatch somewhere else.
 
+Every remote GPT send requires a pinned conversation UUID. The Mac default
+conversation is never implicitly reused between Ubuntu jobs. The coding and
+reviewer sessions must be separately configured and independently authorized.
+
 The host's existing SSH configuration and known-host identity are respected.
 A remote `ping` checks transport without invoking ChatGPT. A `send` call
 uses a strict JSON envelope and bounded stdin/stdout. The macOS receiver

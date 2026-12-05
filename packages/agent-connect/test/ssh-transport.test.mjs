@@ -41,9 +41,13 @@ function fakeSpawn({ wrongId = false, error = '' } = {}) {
     return child;
   };
 }
+test('SSH transport requires an explicit conversation to avoid Mac default-thread crossover', async () => {
+  await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello' }), /Pinned remote/);
+});
 test('SSH transport returns only matching acknowledged replies', async () => {
-  const response = await remoteCall({ env, operation: 'send', message: 'hello', spawnImpl: fakeSpawn() });
+  const conversationId = '11111111-2222-3333-4444-555555555555';
+  const response = await remoteCall({ env, operation: 'send', conversationId, message: 'hello', spawnImpl: fakeSpawn() });
   assert.equal(response.text, 'Reply');
-  await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', spawnImpl: fakeSpawn({wrongId:true}) }), /rejected/);
-  await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', spawnImpl: fakeSpawn({error:'connection lost'}) }), /transport failed/);
+  await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', conversationId, spawnImpl: fakeSpawn({wrongId:true}) }), /rejected/);
+  await assert.rejects(remoteCall({ env, operation: 'send', message: 'hello', conversationId, spawnImpl: fakeSpawn({error:'connection lost'}) }), /transport failed/);
 });
