@@ -77,7 +77,8 @@ and the M4/M5/M6 acceptance checks. This package does not replace the existing
 submission outbox, reviewer inbox, or issue-completion authority.
 
 The restricted `bridge/local-agent-sender.mjs` binds only registered
-OpenCode/OpenChamber/Open Design/ChatGPT adapters and pins the authorized
-session identifier before invoking each adapter. Remote GPT calls require the
+OpenCode/OpenChamber/Open Design/ChatGPT adapters and pins the independently authorized
+native conversation identifier before invoking each adapter. The Linear
+agent session ID and native conversation identifier are never conflated. Remote GPT calls require the
 existing Ubuntu-to-Mac SSH transport; local saved default conversation IDs are
 never used for Bridge-scoped messages.

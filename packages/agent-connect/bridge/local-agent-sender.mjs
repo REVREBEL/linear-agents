@@ -19,7 +19,8 @@ export function createLocalAgentSender({ readEnv = loadEnv, adapters = ADAPTERS 
     if (!key || typeof adapter?.send !== 'function' ||
         !['coding', 'review'].includes(role) ||
         typeof message !== 'string' || !message.trim() ||
-        typeof sessionId !== 'string' || !sessionId.trim()) throw deny();
+        typeof sessionId !== 'string' || !sessionId.trim() ||
+        typeof conversationId !== 'string' || !conversationId.trim()) throw deny();
     const env = { ...(await readEnv()) };
     if (provider === 'chatgbt') {
       if (env.CHATGPT_TRANSPORT !== 'ssh' ||
@@ -27,9 +28,9 @@ export function createLocalAgentSender({ readEnv = loadEnv, adapters = ADAPTERS 
         throw deny();
       env.CHATGPT_UUID = conversationId;
     } else {
-      // Scope each session to the independently verified job session,
-      // never a saved default from another user's local CLI.
-      env[key] = sessionId;
+      // Linear session and native session are separate. Only the verified
+      // native conversation may override a local default.
+      env[key] = conversationId;
     }
     const output = await adapter.send({ message, env });
     if (typeof output !== 'string') throw deny();

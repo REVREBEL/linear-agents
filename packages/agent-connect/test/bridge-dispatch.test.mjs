@@ -114,10 +114,25 @@ test('restricted sender pins independent local agent and remote GPT sessions', a
       conversationId: grant.conversationId, message: 'fixture' });
     assert.equal(reply, provider + ':reply');
   }
-  assert.equal(observations[0].env.OC_SESSION_ID, 'verified-session');
-  assert.equal(observations[1].env.CH_SESSION_ID, 'verified-session');
-  assert.equal(observations[2].env.OD_CONV_ID, 'verified-session');
+  assert.equal(observations[0].env.OC_SESSION_ID, grant.conversationId);
+  assert.equal(observations[1].env.CH_SESSION_ID, grant.conversationId);
+  assert.equal(observations[2].env.OD_CONV_ID, grant.conversationId);
   assert.equal(observations[3].env.CHATGPT_UUID, grant.conversationId);
   await assert.rejects(sender({ provider:'chatgbt', role:'review', sessionId:'one', message:'fixture' }), /PROVIDER_DENIED/);
   await assert.rejects(sender({ provider:'shell', role:'coding', sessionId:'one', message:'fixture' }), /PROVIDER_DENIED/);
 });
+
+test('fresh dispatcher instance replays durable completed receipt after restart', async () => fixture(async dir => {
+  const original = make(dir);
+  await original.bridge.dispatch(null, request);
+  const restarted = make(dir);
+  const resumed = await restarted.bridge.dispatch(null, request);
+  assert.equal(resumed.replay, true);
+  assert.equal(restarted.calls(), 0);
+}));
+test('native provider conversation must be pinned independently of Linear session', async () => fixture(async dir => {
+  const f = make(dir, { grant: { provider:'oc', conversationId:'' } });
+  const ocRequest = { ...request, provider:'oc' };
+  await assert.rejects(f.bridge.dispatch(null, ocRequest), /PINNED_PROVIDER_CONVERSATION_REQUIRED/);
+  assert.equal(f.calls(), 0);
+}));

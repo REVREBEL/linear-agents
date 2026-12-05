@@ -25,8 +25,14 @@ function validate(request, grant, now) {
       request.sessionId !== grant.sessionId ||
       typeof request.message !== 'string' || !request.message.trim() ||
       Buffer.byteLength(request.message) > 16000) throw deny('ADMISSION_DENIED');
+  // Canonical Linear session and native provider conversation are distinct
+  // identifiers. A fresh native session must be created and verified before
+  // this interface accepts a message.
+  if (typeof grant.conversationId !== 'string' ||
+      !/^[a-zA-Z0-9_-]{3,128}$/.test(grant.conversationId.replaceAll('-', '_')))
+    throw deny('PINNED_PROVIDER_CONVERSATION_REQUIRED');
   if (grant.provider === 'chatgbt' &&
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(grant.conversationId || ''))
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(grant.conversationId))
     throw deny('CHAT_UUID_REQUIRED');
 }
 
