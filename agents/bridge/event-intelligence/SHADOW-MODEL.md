@@ -39,3 +39,25 @@ with authorized, previously captured event receipts.
 
 Production execution requires operator-supplied service environment and
 scheduled invocation; **no service or secret is automatically changed**.
+
+## M1 review hardening
+
+A shadow receipt is published through a fully synced temporary inode and
+atomic hard-link rather than exposing a partially written destination.
+The evaluator recomputes event/delivery/payload hashes, projects an explicit
+metadata allowlist, reads OpenRouter responses with a bounded stream, and
+isolates invalid receipts in a private quarantine. It evaluates signed Linear
+intake metadata as well as GitHub shadow receipts, with no PR-link authority.
+
+Source receipts are retained in an archive after a terminal result and
+removed from the active scan set. The input scan examines a bounded number
+of entries per source per batch. A transient inference failure appends an
+immutable attempt record and is eligible for the next run, up to three
+attempts; permanent errors and exhausted retries finalize an unavailable,
+non-dispatching decision. Model receipts carry a full-record integrity digest.
+No automatic source, GitHub, Linear, or review dispatch mutations occur.
+A crashed exclusive claim requires explicit operator reconciliation.
+
+Repository-wide PR submission/update follow-ups are codified in
+`AGENTS.md`, with 3- and 5-minute unresolved-thread checks in
+`.github/workflows/pr-review-followup.yml`.
