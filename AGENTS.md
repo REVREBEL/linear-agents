@@ -17,6 +17,20 @@ This repository bridges Linear app agents to local project-specific automation o
 
 Do not send actionable coding-agent handoff instructions as an unversioned summary. Use `python3 scripts/agent-context-handoff.py create` to attach a complete source-linked context snapshot to the handoff message, and require `python3 scripts/agent-context-handoff.py verify` (preferably with `--check-source` against the pinned Git commit) when the new session resumes. The [D5 contract](docs/blueprints/agent-context/HANDOFFS.md) documents the handoff schema, full README content, dependency links and integrity hashes, explicit partial handling and transport limits. A source SHA proves neither a sender's authority nor permission to execute the job.
 
+## Persistent PR review follow-up (3- and 5-minute checkpoints)
+
+After **every pull request submission or head update**, check the live PR
+review threads and CI again at **3 minutes and 5 minutes**. Read the full
+inline comments, implement corrections on the source branch, add regression
+tests, reply to each addressed finding, and verify the unresolved count
+before reporting the PR ready to merge. Do not stop at the initial PR
+creation or a passing test suite. GitHub's read-only
+`.github/workflows/pr-review-followup.yml` runs both checkpoints and
+reports remaining unresolved threads; agents must still perform actual
+code corrections. Apply this rule to **every future PR** in this repository,
+not only ABR-18. If a fresh reviewer posts new threads later, repeat review
+and closeout rather than treating a previous zero count as permanent.
+
 ## Same-PR README enforcement (ABR-79 / D3)
 
 The [README discipline policy](docs/blueprints/agent-context/README_DISCIPLINE.md) makes item 4 above an automated check: any **behavioral** code/configuration/schema change with a tracked nearest owning README must update that README in the same PR. The [CI checker](scripts/check-pr-readme-updates.py) enforces this against PR base/head Git commits; data/profile-only edits and test-only changes receive explicit, narrow exemptions. Paths without a tracked local owner are reported for D4 inventory instead of forcing broad documentation changes. Do not try to satisfy a nested owner by editing only an ancestor README.

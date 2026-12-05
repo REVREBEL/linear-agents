@@ -166,3 +166,22 @@ permissions, credentials or dispatch mode are changed. The next
 integration milestone connects root-approved reviewer GitHub App
 key loading, durable intake scanning, and verified Linear issue-to-PR
 linkage before any live shadow scoring.
+
+### ABR-18 model-assisted event triage
+
+`event-intelligence-model.mjs` implements an isolated, pinned
+`google/gemma-4-26b-a4b-it:free` OpenRouter client with schema validation
+and an offline evaluator for the pre-existing authenticated shadow receipts.
+Model outputs are persisted separately as immutable, advisory records with
+no-clobber publication and source-hash collision checks. Invalid model
+outputs or unavailable inference fail closed; no model result grants GitHub,
+Linear, or agent-dispatch authorization.
+
+ABR-18 shadow evaluation now verifies self-consistent source hashes before
+classification, restricts outbound metadata with a second allowlist at the
+client boundary, and reads provider response streams with a hard byte cap.
+The offline batch handles both authenticated GitHub shadow and signed Linear
+intake receipts; it archives successful sources, quarantines invalid inputs,
+retains append-only error attempts with a bounded cross-run retry count, and
+prevents concurrent inference on the same receipt using exclusive claims.
+All classifications remain non-authoritative.

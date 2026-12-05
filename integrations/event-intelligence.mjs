@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const SHA = /^[0-9a-f]{40}$/;
 const REPO = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
@@ -178,29 +178,38 @@ export async function recordEventIntelligenceShadow(jobsDir, event, classificati
   const filename = path.join(directory, key + ".json");
   const body = { schemaVersion: 1, recordedAt: new Date().toISOString(),
     provider: event.provider, deliveryHash: key, eventHash,
+    deliveryId: event.deliveryId, installationId: event.installationId,
+    organizationId: event.organizationId, reviewCycle: event.reviewCycle,
+    actorIsBot: event.actor.isBot,
     eventType: event.eventType,
     target: event.target, actorId: event.actor.id, actorLogin: event.actor.login,
     decision: classification.decision, intent: classification.intent,
     reason: classification.reason, priority: classification.priority,
     contentHash: event.contentHash, semanticWorkKey: semanticReviewWorkKey(event),
     state: "shadow-only", dispatched: false };
-  let handle;
+  // The published filename never exposes an incomplete receipt to readers.
+  const temp = path.join(directory, "." + randomUUID() + ".tmp");
+  let created = false;
   try {
-    handle = await fs.open(filename, "wx", 0o600);
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error;
+    const fd = await fs.open(temp, "wx", 0o600);
+    try { await fd.writeFile(JSON.stringify(body) + "\n"); await fd.sync(); }
+    finally { await fd.close(); }
+    try { await fs.link(temp, filename); created = true; }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  } finally {
+    await fs.rm(temp, {force:true});
+    const dir = await fs.open(directory, "r");
+    try { await dir.sync(); } finally { await dir.close(); }
+  }
+  if (!created) {
+    const stat = await fs.lstat(filename);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() ||
+        (stat.mode & 0o077)) throw Error("Shadow delivery collision or corrupt receipt");
     const previous = JSON.parse(await fs.readFile(filename, "utf8"));
     if (previous.deliveryHash !== key || previous.provider !== event.provider ||
-        previous.eventType !== event.eventType || previous.eventHash !== eventHash) {
+        previous.eventType !== event.eventType || previous.eventHash !== eventHash ||
+        previous.deliveryId !== event.deliveryId)
       throw Error("Shadow delivery collision or corrupt receipt");
-    }
-    return { duplicate: true, path: filename };
   }
-  try {
-    await handle.writeFile(JSON.stringify(body) + "\n");
-    await handle.sync();
-  } finally { await handle.close(); }
-  const dir = await fs.open(directory, "r");
-  try { await dir.sync(); } finally { await dir.close(); }
-  return { duplicate: false, path: filename };
+  return { duplicate: !created, path: filename };
 }

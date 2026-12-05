@@ -320,3 +320,12 @@ environment as `EVENT_INTELLIGENCE_INTAKE_TOKEN`, with
 approved release is deployed and operator checks pass. Default `off`
 does not activate the private intake route. This source change does
 not modify either live environment or deploy the Worker.
+
+### EventIntelligence shadow model operator run
+
+`event-intelligence-shadow-model.mjs` reads only
+`EVENT_INTELLIGENCE_MODE=shadow`, `JOBS_DIR`, and the separate scoped
+`EVENT_INTELLIGENCE_OPENROUTER_API_KEY`. It invokes the
+`integrations/event-intelligence-model.mjs` offline evaluator against
+already-durable receipts. It is deliberately not started from the webhook
+response path or enabled by default.

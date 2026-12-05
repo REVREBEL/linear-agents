@@ -90,3 +90,15 @@ invokes the ChatGPT model, dispatches a Linear task, or publishes/merges a PR.
 ABR-106 extends the same `agent-connect.yml` matrix to include the injected
 Bridge dispatch adapter and isolated scope/replay/unknown-outcome tests. These
 fixtures intentionally do not instantiate live model, GitHub, or Linear clients.
+
+### PR review follow-up — three- and five-minute checkpoints
+
+`pr-review-followup.yml` runs on every PR opening, reopening, draft-to-ready
+transition, and head update. It performs read-only, paginated GitHub GraphQL
+queries for unresolved inline review threads at approximately three and five
+minutes after the workflow starts. It writes counts to the run summary,
+emits a warning when reviewer work remains, and fails after the second
+checkpoint if any threads are unresolved. It never grants review approval,
+resolves a comment, merges code, or changes repository permissions.
+Contributors and coding agents must act on the findings as described in the
+root `AGENTS.md`.
