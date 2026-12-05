@@ -20,18 +20,20 @@ export function remoteArgs(env) {
   return ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
     '-o', 'ConnectTimeout=10', host, 'exec ' + quote(node) + ' ' + quote(entry)];
 }
-export async function remoteCall({ operation = 'send', message = '', conversationId = '', requestId = randomUUID(), env, spawnImpl = spawn }) {
+export async function remoteCall({ operation = 'send', message = '', conversationId = '', requestId = randomUUID(), env, signal, spawnImpl = spawn }) {
   if (!REQUEST_ID.test(requestId)) throw Error('Invalid correlation request ID');
-  if (!['send', 'ping'].includes(operation)) throw Error('Unsupported transport operation');
-  if (typeof message !== 'string' || message.length > 16000 || (operation === 'send' && !message.trim()))
+  if (!['send', 'ping', 'lookup'].includes(operation)) throw Error('Unsupported transport operation');
+  if (typeof message !== 'string' || message.length > 16000 || (operation !== 'ping' && !message.trim()))
     throw Error('Invalid remote message');
   if (typeof conversationId !== 'string' || conversationId.length > 128)
     throw Error('Invalid conversation ID');
-  if (operation === 'send' && !CHAT_UUID.test(conversationId))
+  if (operation !== 'ping' && !CHAT_UUID.test(conversationId))
     throw Error('Pinned remote ChatGPT conversation UUID required');
   const args = remoteArgs(env);
+  const payload = JSON.stringify({ version: 1, operation, message, conversationId, requestId }) + '\n';
+  if (Buffer.byteLength(payload, 'utf8') > 20000) throw Error('Serialized SSH request too large');
   return await new Promise((resolve, reject) => {
-    const child = spawnImpl('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawnImpl('ssh', args, { stdio: ['pipe', 'pipe', 'pipe'], ...(signal ? { signal } : {}) });
     let stdout = '', stderr = '', settled = false;
     const finish = (err, value) => {
       if (settled) return;
@@ -59,6 +61,6 @@ export async function remoteCall({ operation = 'send', message = '', conversatio
         finish(null, reply);
       } catch { finish(Error('Invalid remote response protocol')); }
     });
-    child.stdin.end(JSON.stringify({ version: 1, operation, message, conversationId, requestId }) + '\n');
+    child.stdin.end(payload);
   });
 }

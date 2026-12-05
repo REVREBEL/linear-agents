@@ -2,9 +2,9 @@ import { adapter as localChatgpt } from './chatgbt.mjs';
 import { remoteCall } from '../transport/ssh-client.mjs';
 const chatgbt = {
   ...localChatgpt,
-  async send({ message, env, logger }) {
-    if (env.CHATGPT_TRANSPORT !== 'ssh') return localChatgpt.send({ message, env, logger });
-    const reply = await remoteCall({ message, conversationId: env.CHATGPT_UUID || '', env });
+  async send({ message, env, logger, requestId, signal }) {
+    if (env.CHATGPT_TRANSPORT !== 'ssh') return localChatgpt.send({ message, env, logger, signal });
+    const reply = await remoteCall({ message, conversationId: env.CHATGPT_UUID || '', requestId, env, signal });
     return reply.text;
   },
 };

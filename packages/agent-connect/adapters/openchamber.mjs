@@ -24,12 +24,13 @@ export function parseOpenCodeNdjson(ndjson) {
   return { text: chunks.join('').trim(), sessionId };
 }
 
-export function runOpenCode(args, env = {}, extraEnv = {}) {
+export function runOpenCode(args, env = {}, extraEnv = {}, signal) {
   const bin = env.OPENCODE_BIN || process.env.OPENCODE_BIN || 'opencode';
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
       env: { ...process.env, ...extraEnv },
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...(signal ? { signal } : {}),
     });
     let stdout = '';
     let stderr = '';
@@ -75,8 +76,10 @@ async function ensureChamberServer(env) {
 
   const bin = env.OPENCODE_BIN || process.env.OPENCODE_BIN || 'opencode';
   const outDir = path.join(env.CHAT_DIR, 'openchamber');
-  await fs.mkdir(outDir, { recursive: true });
-  const outFd = fsSync.openSync(path.join(outDir, 'server.log'), 'a');
+  await fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(outDir, 0o700);
+  const outFd = fsSync.openSync(path.join(outDir, 'server.log'), 'a', 0o600);
+  fsSync.fchmodSync(outFd, 0o600);
   const child = spawn(bin, ['serve', '--hostname', host, '--port', String(port)], {
     detached: true,
     stdio: ['ignore', outFd, outFd],
@@ -92,11 +95,19 @@ async function ensureChamberServer(env) {
   throw new Error(`Timed out waiting for OpenChamber server on ${host}:${port}`);
 }
 
+async function savePrivate(file, contents) {
+  const fd = await fs.open(file, 'w', 0o600);
+  try {
+    await fd.chmod(0o600);
+    await fd.writeFile(contents, 'utf8');
+  } finally { await fd.close(); }
+}
+
 export const adapter = {
   id: 'ch',
   name: 'OpenChamber',
 
-  async send({ message, env }) {
+  async send({ message, env, signal }) {
     if (!env.CH_SERVER_URL) {
       throw new Error(
         'CH_SERVER_URL is not set in ~/.config/chats/env. Run `chchat save --server <url>`.'
@@ -104,14 +115,15 @@ export const adapter = {
     }
     await ensureChamberServer(env);
     const outDir = path.join(env.CHAT_DIR, 'openchamber');
-    await fs.mkdir(outDir, { recursive: true });
+    await fs.mkdir(outDir, { recursive: true, mode: 0o700 });
+    await fs.chmod(outDir, 0o700);
 
     const args = ['run', '--server', env.CH_SERVER_URL];
     if (env.CH_SESSION_ID) args.push('--session', env.CH_SESSION_ID);
     args.push('--format', 'json', message);
 
-    const { stdout } = await runOpenCode(args, env, chamberAuthEnv(env));
-    await fs.writeFile(path.join(outDir, 'response.ndjson'), stdout, 'utf8');
+    const { stdout } = await runOpenCode(args, env, chamberAuthEnv(env), signal);
+    await savePrivate(path.join(outDir, 'response.ndjson'), stdout);
 
     const { text, sessionId } = parseOpenCodeNdjson(stdout);
     if (sessionId && !env.CH_SESSION_ID) {
@@ -120,7 +132,7 @@ export const adapter = {
     if (!text) {
       throw new Error(`OpenChamber returned an empty response. Check ${path.join(outDir, 'response.ndjson')}`);
     }
-    await fs.writeFile(path.join(outDir, 'response.md'), `${text}\n`, 'utf8');
+    await savePrivate(path.join(outDir, 'response.md'), `${text}\n`);
     return text;
   },
 

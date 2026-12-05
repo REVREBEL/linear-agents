@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - 'packages/agent-connect/**'
+      - 'bridge/orchestration/agent-connect-bridge-dispatch.mjs'
+      - 'bridge/orchestration/README.md'
       - '.github/workflows/agent-connect.yml'
   push:
     branches: [main]
     paths:
       - 'packages/agent-connect/**'
+      - 'bridge/orchestration/agent-connect-bridge-dispatch.mjs'
+      - 'bridge/orchestration/README.md'
       - '.github/workflows/agent-connect.yml'
   workflow_dispatch:
 
