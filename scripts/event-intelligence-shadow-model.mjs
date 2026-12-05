@@ -4,7 +4,7 @@ import { createOpenRouterTriageClient, evaluateEventIntelligenceShadow
 } from '../integrations/event-intelligence-model.mjs';
 
 const jobsDir = process.env.JOBS_DIR;
-const key = process.env.EVENT_INTELLIGENCE_OPENROUTER_API_KEY;
+const key = process.env.OPENROUTER_API_KEY;
 if (process.env.EVENT_INTELLIGENCE_MODE !== 'shadow' || !jobsDir || !key) {
   console.error('ABR-18 shadow model runner is not configured');
   process.exitCode = 2;

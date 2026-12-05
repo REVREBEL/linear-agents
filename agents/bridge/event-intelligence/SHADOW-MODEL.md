@@ -22,7 +22,7 @@ restarts, and original decision/delivery hashes are checked on re-read.
 ## Operator-only activation (not a production deployment)
 
 The host must independently provision a *dedicated scoped* secret
-`EVENT_INTELLIGENCE_OPENROUTER_API_KEY` and a private `JOBS_DIR`.
+`OPENROUTER_API_KEY` and a private `JOBS_DIR`.
 Only when the host deliberately sets `EVENT_INTELLIGENCE_MODE=shadow`
 may the standalone runner execute:
 
@@ -61,3 +61,18 @@ A crashed exclusive claim requires explicit operator reconciliation.
 Repository-wide PR submission/update follow-ups are codified in
 `AGENTS.md`, with 3- and 5-minute unresolved-thread checks in
 `.github/workflows/pr-review-followup.yml`.
+
+## Historical replay acceptance (M1)
+
+Use `npm run event-intelligence:history:replay` with explicit
+`EVENT_INTELLIGENCE_HISTORICAL_JOURNAL` and
+`EVENT_INTELLIGENCE_REPLAY_ROOT` on a trusted service account. The output
+must be outside the source journal's parent directory. It converts only
+previously persisted Bridge-authenticated metadata (no comment bodies),
+and assumes missing PR authorship is unknown. The replay is offline and
+never creates an agent handoff.
+
+`npm run event-intelligence:history:test` runs bounded replay and
+replay-metrics fixtures. Decision agreement counts describe differences
+between the deterministic fallback and a separately executed model,
+**not** accuracy against independently labeled review outcomes.
