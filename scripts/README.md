@@ -346,3 +346,12 @@ The `event-intelligence-shadow-model.mjs` operator runner reads the existing
 `EVENT_INTELLIGENCE_SHADOW_LIMIT` to an integer between 1 and 200 if more
 than the safe **1-event default** is required; HTTP 429 stops the batch after
 the first attempted inference without launching any agent.
+
+ABR-18 independent quality report: `npm run event-intelligence:quality:report`
+requires `EVENT_INTELLIGENCE_MODE=shadow` and
+`EVENT_INTELLIGENCE_REPLAY_ROOT`. An optional protected
+`EVENT_INTELLIGENCE_VERIFIED_LABEL_FILE` must contain independently reviewed
+delivery/source hashes, verified outcomes, adjudication evidence, and dates.
+The scorer never infers labels from deterministic classifications and never
+claims an accuracy score when no validated sample exists. Run
+`npm run event-intelligence:quality:test` for offline fixtures.
