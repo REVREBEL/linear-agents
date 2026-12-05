@@ -128,7 +128,7 @@ export const adapter = {
   id: 'od',
   name: 'Open Design',
 
-  async send({ message, env, logger }) {
+  async send({ message, env, logger, signal, noAmbiguousRetry = false }) {
     requireOdVars(env);
     const sanitized = sanitizeForOpenDesign(message);
     const outDir = path.join(env.CHAT_DIR, 'opendesign');
@@ -155,6 +155,9 @@ export const adapter = {
       }
       if (lastOut.code === 0) break;
 
+      if (noAmbiguousRetry && /RUN_IN_PROGRESS|ECONNREFUSED|ECONNRESET/.test(combined)) {
+        throw Error('OD_AMBIGUOUS_PROVIDER_OUTCOME');
+      }
       if (/RUN_IN_PROGRESS|ECONNREFUSED|ECONNRESET/.test(combined)) {
         logger?.info(`Open Design busy or restarting; waiting ${retryDelay / 1000}s (attempt ${attempt}/${maxRetries})...`);
         await sleep(retryDelay);
