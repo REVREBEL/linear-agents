@@ -671,3 +671,13 @@ notifications and attempted/published review states. It cannot launch
 reviews or change production permissions; reviewer-start acknowledgment
 and verified Linear issue-to-PR linkage remain separate acceptance work.
 See [integration ownership](integrations/README.md).
+
+### EventIntelligence M1 model shadow evaluation
+
+The ABR-18 classifier now supports an optional **offline, non-dispatching**
+OpenRouter shadow evaluation runner. Its scripts are
+`npm run event-intelligence:shadow:test` and
+`npm run event-intelligence:shadow:run`. Operational configuration, private
+receipt paths, credential boundaries and non-authoritative behavior are in
+`agents/bridge/event-intelligence/SHADOW-MODEL.md`. It is not automatically
+started by the live Bridge service.
