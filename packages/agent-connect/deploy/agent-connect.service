@@ -1,0 +1,24 @@
+[Unit]
+Description=Agent-Connect local agent conversation router (Ubuntu)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bridge
+Group=bridge
+WorkingDirectory=/opt/services/agent-connect
+Environment=CHAT_DIR=/opt/user-state/bridge/agent-connect
+Environment=HOME=/home/bridge
+Environment=PATH=/opt/global-tools/volta/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/node /opt/services/agent-connect/router/cli-router.mjs watch
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
