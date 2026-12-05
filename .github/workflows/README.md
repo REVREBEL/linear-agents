@@ -86,3 +86,7 @@ production GitHub/Linear submission, authentication, or egress approval.
 syntax and isolated route/SSH transport regressions on both Ubuntu and macOS.
 The workflow has read-only checkout permissions. It never reaches a live Mac,
 invokes the ChatGPT model, dispatches a Linear task, or publishes/merges a PR.
+
+ABR-106 extends the same `agent-connect.yml` matrix to include the injected
+Bridge dispatch adapter and isolated scope/replay/unknown-outcome tests. These
+fixtures intentionally do not instantiate live model, GitHub, or Linear clients.

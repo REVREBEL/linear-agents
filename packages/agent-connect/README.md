@@ -53,3 +53,31 @@ unknown-outcome retry is performed.
 Service installation must not enable managed GitHub submission or PR merge;
 those are separate Agent Bridge acceptance milestones. Mac's existing
 router, conversation sessions, and paths stay in place.
+
+## M4 Bridge host dispatch boundary (ABR-106)
+
+`bridge/host-dispatch.mjs` exports an **injected**, trust-bound local dispatch
+library, not a user-facing CLI or network endpoint. The real Bridge must supply
+independently verified admission, fixed job/agent/session/tenant/repository/host
+identity, expiry, and an approved adapter implementation. The request's text
+cannot authorize job execution, PR publication, merge, memory promotion, or
+Linear transitions.
+
+The bridge identity is rechecked against the canonical ledger before the host
+adapter can send. The host journal uses per-request atomic `mkdir` admission
+and restrictive files, with durable accepted/running/completed/uncertain states.
+Completed identical requests return the prior bounded response; collisions,
+concurrent/unfinished requests, and unknown effects fail closed. Replaying a
+different request ID must **not** be used to bypass a disputed outcome.
+
+Deployment is independent of activation. CI tests inject fake grants and
+provider replies. A real connection still requires an operator-controlled
+Bridge admission verifier, service-identity credentials and process confinement
+and the M4/M5/M6 acceptance checks. This package does not replace the existing
+submission outbox, reviewer inbox, or issue-completion authority.
+
+The restricted `bridge/local-agent-sender.mjs` binds only registered
+OpenCode/OpenChamber/Open Design/ChatGPT adapters and pins the authorized
+session identifier before invoking each adapter. Remote GPT calls require the
+existing Ubuntu-to-Mac SSH transport; local saved default conversation IDs are
+never used for Bridge-scoped messages.

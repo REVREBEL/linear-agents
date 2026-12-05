@@ -76,3 +76,14 @@ root-owned, the read-only Git commands apply a **single-command** Git
 grants read-only access to the root-owned Git index; no global trust,
 write permission, live activation or operator release approval is inferred.
 The protected host binding and verified sandbox are still mandatory gates.
+
+## ABR-106 — Agent-Connect host-local dispatch adapter
+
+`agent-connect-bridge-dispatch.mjs` supplies an opt-in Bridge adapter that
+revalidates operator-injected admission against the **current canonical job
+ledger** before calling the separately authorized host-local Agent-Connect
+dispatcher. It introduces no public listener, worker route, task publication
+adapter, GitHub or Linear credentials, or production execution fallback.
+Unknown/expired/foreign/terminal jobs fail closed. Durable transport outcomes
+belong to `packages/agent-connect/bridge/host-dispatch.mjs`; text from an
+agent response is never a completion or GitHub approval receipt.
