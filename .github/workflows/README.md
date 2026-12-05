@@ -79,3 +79,10 @@ provider/model evidence without requiring Ollama or agent credentials.
 The **live** read-only model proof runs separately as the `bridge`
 service UID with the installed local Qwen model. This is not a
 production GitHub/Linear submission, authentication, or egress approval.
+
+## ABR-105 — portable Agent-Connect cross-platform CI
+
+`agent-connect.yml` runs the canonical `packages/agent-connect` source's Node 22
+syntax and isolated route/SSH transport regressions on both Ubuntu and macOS.
+The workflow has read-only checkout permissions. It never reaches a live Mac,
+invokes the ChatGPT model, dispatches a Linear task, or publishes/merges a PR.
