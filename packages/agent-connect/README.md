@@ -1,277 +1,134 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { createHostDispatcher } from '../bridge/host-dispatch.mjs';
-import { createAgentConnectBridgeDispatch } from '../../../bridge/orchestration/agent-connect-bridge-dispatch.mjs';
+# Agent-Connect: host-local agent conversation router
 
-const now = () => 1796435000000;
-const request = { requestId: '11111111-2222-4333-8444-555555555555',
-  provider: 'chatgbt', role: 'review', sessionId: 'session-1234', message: 'Review fixture, no effects' };
-const grant = { authorized: true, jobKey: 'job-12345678', tenantId: 'tenant-1234',
-  issueId: 'issue-1234', repositoryId: 'REVREBEL/linear-agents',
-  repositoryRoot: '/opt/workspaces/sandbox', branch: 'agent/test-branch', hostId: 'rebel-server',
-  operationId: 'turn-0000001', role: 'review', provider: 'chatgbt', agentId: 'chatgpt-cli',
-  sessionId: request.sessionId, requestId: request.requestId,
-  conversationId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', expiresAt: now() + 60000 };
-const job = { key: grant.jobKey, agent: grant.agentId, state: 'running',
-  agentSessionId: grant.sessionId, issueId: grant.issueId, tenantId: grant.tenantId,
-  organizationId: grant.tenantId, repositoryRoot: grant.repositoryRoot,
-  branch: grant.branch, executionHost: grant.hostId };
+Canonical source: `packages/agent-connect` in REVREBEL/linear-agents.
+Mac proof of concept was imported without rewriting the existing route ledger
+or CLI adapter contracts. The code runs on Node.js on macOS and Ubuntu.
 
-async function fixture(fn) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'abr106-dispatch-'));
-  try { await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
-}
-function make(dir, overrides = {}) {
-  let calls = 0;
-  const dispatch = createHostDispatcher({ stateRoot: dir, now, verifyAdmission: async () =>
-    ({ ...grant, ...(overrides.grant || {}) }), send: async () => {
-      calls++;
-      if (overrides.fail) throw Error('Simulated SSH disconnect');
-      if (overrides.delay) await overrides.delay();
-      return 'MODEL TEXT ONLY';
-    } });
-  const bridge = createAgentConnectBridgeDispatch({
-    jobStore: { get: async () => ({ ...job, ...(overrides.job || {}) }) },
-    verifyAdmission: async () => ({ ...grant, ...(overrides.grant || {}) }),
-    hostDispatcher: dispatch, now,
-  });
-  return { bridge, dispatch, calls: () => calls };
-}
-test('trust-bound dispatch, durable replay, no duplicate native send', async () => fixture(async dir => {
-  const f = make(dir);
-  const initial = await f.bridge.dispatch(null, request);
-  assert.equal(initial.text, 'MODEL TEXT ONLY');
-  assert.equal(initial.replay, false);
-  const replay = await f.bridge.dispatch(null, request);
-  assert.equal(replay.replay, true);
-  assert.equal(f.calls(), 1);
-}));
-test('same request ID with different content fails closed', async () => fixture(async dir => {
-  const f = make(dir);
-  await f.bridge.dispatch(null, request);
-  await assert.rejects(f.bridge.dispatch(null, { ...request, message: 'altered' }), /REPLAY_COLLISION/);
-  assert.equal(f.calls(), 1);
-}));
-test('uncertain failure never re-launches on retry', async () => fixture(async dir => {
-  const f = make(dir, { fail: true });
-  await assert.rejects(f.bridge.dispatch(null, request), /OUTCOME_UNCERTAIN/);
-  await assert.rejects(f.bridge.dispatch(null, request), /OUTCOME_UNCERTAIN/);
-  assert.equal(f.calls(), 1);
-}));
-test('concurrent same request dispatch launches once', async () => fixture(async dir => {
-  let release, markEntered;
-  const entered = new Promise(resolve => { markEntered = resolve; });
-  const f = make(dir, { delay: () => {
-    markEntered();
-    return new Promise(resolve => { release = resolve; });
-  } });
-  const first = f.bridge.dispatch(null, request);
-  await Promise.race([entered, new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Provider callback did not start')), 5000))]);
-  await assert.rejects(f.bridge.dispatch(null, request), /OUTCOME_UNCERTAIN/);
-  release();
-  await first;
-  assert.equal(f.calls(), 1);
-}));
-test('wrong scope, stale grant, wrong agent, role, host and missing UUID denied', async () => fixture(async dir => {
-  for (const changes of [
-    { grant: { expiresAt: now() - 1 } },
-    { grant: { authorized: false } },
-    { grant: { role: 'coding' } },
-    { grant: { sessionId: 'foreign-session' } },
-    { grant: { provider: 'oc' } },
-    { grant: { conversationId: '' } },
-    { job: { executionHost: 'foreign-host' } },
-    { job: { agent: 'other-agent' } },
-    { job: { state: 'completed' } },
-    { job: { issueId: 'foreign-issue' } },
-    { job: { repositoryRoot: '/other/repo' } },
-    { job: { branch: 'different-branch' } },
-  ]) {
-    const f = make(dir, changes);
-    await assert.rejects(f.bridge.dispatch(null, request));
-    assert.equal(f.calls(), 0);
-  }
-}));
-test('injected dispatcher cannot authorize arbitrary callers without verifier', async () => fixture(async dir => {
-  const f = make(dir);
-  await assert.rejects(f.bridge.dispatch(null, { ...request, requestId: 'foreign-8888' }));
-  assert.equal(f.calls(), 0);
-}));
+## Responsibilities
 
-test('restricted sender pins independent local agent and remote GPT sessions', async () => fixture(async dir => {
-  const { createLocalAgentSender } = await import('../bridge/local-agent-sender.mjs');
-  const observations = [];
-  const adapters = Object.fromEntries(['oc','ch','od','chatgbt'].map(id =>
-    [id, { send: async ({ env }) => {
-      observations.push({ id, env });
-      return id + ':reply';
-    }}]));
-  const sender = createLocalAgentSender({
-    readEnv: async () => ({
-      CHAT_DIR: dir,
-      CHATGPT_TRANSPORT: 'ssh', CHATGPT_UUID: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
-      OC_SESSION_ID: 'untrusted-default', CH_SESSION_ID: 'untrusted-default',
-      OD_CONV_ID: 'untrusted-default',
-    }),
-    adapters,
-  });
-  for (const provider of ['oc','ch','od','chatgbt']) {
-    const reply = await sender({ provider, role:'coding', sessionId: 'verified-session',
-      conversationId: grant.conversationId, message: 'fixture', requestId: request.requestId });
-    assert.equal(reply, provider + ':reply');
-  }
-  assert.equal(observations[0].env.OC_SESSION_ID, grant.conversationId);
-  assert.equal(observations[1].env.CH_SESSION_ID, grant.conversationId);
-  assert.equal(observations[2].env.OD_CONV_ID, grant.conversationId);
-  assert.equal(observations[3].env.CHATGPT_UUID, grant.conversationId);
-  await assert.rejects(sender({ provider:'chatgbt', role:'review', sessionId:'one', message:'fixture', requestId: request.requestId }), /PROVIDER_DENIED/);
-  await assert.rejects(sender({ provider:'shell', role:'coding', sessionId:'one', message:'fixture', requestId: request.requestId }), /PROVIDER_DENIED/);
-}));
+Agent-Connect routes session messages and conversation events locally. Agent
+Bridge remains the only owner of Linear jobs, GitHub PR state, authorization,
+verified review evidence, merging, and task closeout.
 
-test('fresh dispatcher instance replays durable completed receipt after restart', async () => fixture(async dir => {
-  const original = make(dir);
-  await original.bridge.dispatch(null, request);
-  const restarted = make(dir);
-  const resumed = await restarted.bridge.dispatch(null, request);
-  assert.equal(resumed.replay, true);
-  assert.equal(restarted.calls(), 0);
-}));
-test('native provider conversation must be pinned independently of Linear session', async () => fixture(async dir => {
-  const f = make(dir, { grant: { provider:'oc', conversationId:'' } });
-  const ocRequest = { ...request, provider:'oc' };
-  await assert.rejects(f.bridge.dispatch(null, ocRequest), /PINNED_PROVIDER_CONVERSATION_REQUIRED/);
-  assert.equal(f.calls(), 0);
-}));
+The `chatgbt` adapter defaults to the local macOS ChatGPT CLI. On Ubuntu,
+`CHATGPT_TRANSPORT=ssh` routes to macOS over a preapproved SSH host alias and
+fixed endpoint. The SSH receiver invokes the existing macOS CLI adapter; it
+does not expose a general shell or listen on an unauthenticated TCP port.
 
-test('new request ID cannot replay the same verified operation after success', async () => fixture(async dir => {
-  let calls = 0;
-  const sender = createHostDispatcher({
-    stateRoot: dir, now,
-    verifyAdmission: async r => ({ ...grant, requestId: r.requestId }),
-    send: async () => { calls++; return 'done'; },
-  });
-  const a = { ...request, assertLive: async () => {} };
-  await sender.dispatch(a);
-  const b = { ...a, requestId: '66666666-7777-4888-9999-aaaaaaaaaaaa' };
-  await assert.rejects(sender.dispatch(b), /OUTCOME_UNCERTAIN/);
-  assert.equal(calls, 1);
-}));
+## Ubuntu configuration
 
-test('fresh request ID is blocked after an uncertain outcome', async () => fixture(async dir => {
-  let calls = 0;
-  const sender = createHostDispatcher({
-    stateRoot: dir, now,
-    verifyAdmission: async r => ({ ...grant, requestId: r.requestId }),
-    send: async () => { calls++; throw Error('provider disconnect'); },
-  });
-  const a = { ...request, assertLive: async () => {} };
-  await assert.rejects(sender.dispatch(a), /OUTCOME_UNCERTAIN/);
-  await assert.rejects(sender.dispatch({
-    ...a, requestId: '66666666-7777-4888-9999-aaaaaaaaaaaa',
-  }), /OUTCOME_UNCERTAIN/);
-  assert.equal(calls, 1);
-}));
+Use `CHAT_DIR=/opt/user-state/bridge/agent-connect` and a mode 0600 `env`
+file at that directory. Configure:
 
-test('distinct concurrent operations in one conversation never interleave', async () => fixture(async dir => {
-  let release;
-  let entered;
-  const ready = new Promise(resolve => { entered = resolve; });
-  let calls = 0;
-  const sender = createHostDispatcher({
-    stateRoot: dir, now,
-    verifyAdmission: async r => ({ ...grant, requestId: r.requestId,
-      operationId: r.requestId }),
-    send: async () => {
-      calls++;
-      entered();
-      await new Promise(resolve => { release = resolve; });
-      return 'done';
-    },
-  });
-  const first = sender.dispatch({ ...request, assertLive: async () => {} });
-  await ready;
-  await assert.rejects(sender.dispatch({
-    ...request, requestId: '66666666-7777-4888-9999-aaaaaaaaaaaa',
-    message: 'different turn', assertLive: async () => {},
-  }), /CONVERSATION_BUSY/);
-  release();
-  await first;
-  assert.equal(calls, 1);
-}));
+- `CHATGPT_TRANSPORT=ssh`
+- `AGENT_CONNECT_SSH_HOST=macos`
+- `AGENT_CONNECT_REMOTE_NODE=/usr/local/bin/node`
+- `AGENT_CONNECT_REMOTE_ENTRY=/Users/garystringham/.local/share/agent-connect/transport/ssh-receiver.mjs`
+- `OPENCODE_BIN=/usr/local/bin/opencode`
+- `OC_SERVER_URL=http://127.0.0.1:4097`
+- `CH_SERVER_URL=http://127.0.0.1:4097`
 
-test('terminal transition before native provider send is rejected', async () => fixture(async dir => {
-  let reads = 0;
-  let calls = 0;
-  const host = createHostDispatcher({
-    stateRoot: dir, now,
-    verifyAdmission: async () => grant,
-    send: async () => { calls++; return 'unexpected'; },
-  });
-  const bridge = createAgentConnectBridgeDispatch({
-    jobStore: { get: async () => ({ ...job, state: ++reads > 1 ? 'completed' : 'running' }) },
-    verifyAdmission: async () => grant,
-    hostDispatcher: host, now,
-  });
-  await assert.rejects(bridge.dispatch(null, request), /OUTCOME_UNCERTAIN/);
-  assert.equal(calls, 0);
-  assert.equal(reads, 2);
-}));
+The host OpenCode API requires separate authorized credentials. Open Design
+uses `OD_DAEMON_URL` and Linux-compatible `OD_BIN`, `OD_CLI`, and
+`OD_DATA_DIR`; do not bootstrap the macOS .app on Linux. Missing adapters
+should fail as unavailable rather than silently dispatch somewhere else.
 
-test('hung provider times out with uncertain receipt and cannot be replayed', async () =>
-  fixture(async dir => {
-    let calls = 0;
-    const sender = createHostDispatcher({
-      stateRoot: dir, now, deadlineMs: 15,
-      verifyAdmission: async () => grant,
-      send: async () => { calls++; return new Promise(() => {}); },
-    });
-    const req = { ...request, assertLive: async () => {} };
-    await assert.rejects(sender.dispatch(req), /OUTCOME_UNCERTAIN/);
-    await assert.rejects(sender.dispatch(req), /OUTCOME_UNCERTAIN/);
-    assert.equal(calls, 1);
-    const { readFile } = await import('node:fs/promises');
-    const data = JSON.parse(await readFile(path.join(dir, 'bridge-dispatch',
-      request.requestId, 'record.json'), 'utf8'));
-    assert.equal(data.state, 'uncertain');
-    assert.equal(data.diagnostic, 'timeout');
-  }));
+Every remote GPT send requires a pinned conversation UUID. The Mac default
+conversation is never implicitly reused between Ubuntu jobs. The coding and
+reviewer sessions must be separately configured and independently authorized.
 
-test('world-readable state directories cannot forge replay records', async () => fixture(async dir => {
-  const { chmod } = await import('node:fs/promises');
-  const f = make(dir);
-  await chmod(dir, 0o755);
-  try {
-    await assert.rejects(f.bridge.dispatch(null, request), /PRIVATE_STATE_REQUIRED/);
-    assert.equal(f.calls(), 0);
-  } finally {
-    await chmod(dir, 0o700);
-  }
-}));
+The host's existing SSH configuration and known-host identity are respected.
+A remote `ping` checks transport without invoking ChatGPT. A `send` call
+uses a strict JSON envelope and bounded stdin/stdout. The macOS receiver
+persists each request ID's result; repeat IDs replay the same completed
+reply, while in-progress/uncertain outcomes fail closed. No automatic
+unknown-outcome retry is performed.
 
-test('completed response can expire without deleting idempotency tombstones', async () =>
-  fixture(async dir => {
-    const { compactCompletedResponses } = await import('../bridge/host-dispatch.mjs');
-    const f = make(dir);
-    await f.bridge.dispatch(null, request);
-    const count = await compactCompletedResponses({
-      stateRoot: dir, olderThanMs: 60000, now: () => now() + 60001,
-    });
-    assert.equal(count, 1);
-    await assert.rejects(f.bridge.dispatch(null, request), /REPLAY_EXPIRED/);
-    assert.equal(f.calls(), 1);
-  }));
+## Operations and acceptance
 
-test('oversized JSON-escaped SSH envelope is rejected before any journal claim', async () =>
-  fixture(async dir => {
-    const f = make(dir);
-    await assert.rejects(f.bridge.dispatch(null, { ...request,
-      message: 'x' + '\n'.repeat(11000),
-    }), /SSH_ENVELOPE_TOO_LARGE/);
-    assert.equal(f.calls(), 0);
-    const { access } = await import('node:fs/promises');
-    await assert.rejects(access(path.join(dir, 'bridge-dispatch')), /ENOENT/);
-  }));
+- `node --test test/*.test.mjs`: baseline and transport contract.
+- `CHAT_DIR=... node router/cli-router.mjs routes --json`: inspect route state.
+- `systemctl status agent-connect.service`: local event watcher.
+
+Service installation must not enable managed GitHub submission or PR merge;
+those are separate Agent Bridge acceptance milestones. Mac's existing
+router, conversation sessions, and paths stay in place.
+
+## M4 Bridge host dispatch boundary (ABR-106)
+
+`bridge/host-dispatch.mjs` exports an **injected**, trust-bound local dispatch
+library, not a user-facing CLI or network endpoint. The real Bridge must supply
+independently verified admission, fixed job/agent/session/tenant/repository/host
+identity, expiry, and an approved adapter implementation. The request's text
+cannot authorize job execution, PR publication, merge, memory promotion, or
+Linear transitions.
+
+The bridge identity is rechecked against the canonical ledger before the host
+adapter can send. The host journal uses per-request atomic `mkdir` admission
+and restrictive files, with durable accepted/running/completed/uncertain states.
+Completed identical requests return the prior bounded response; collisions,
+concurrent/unfinished requests, and unknown effects fail closed. Replaying a
+different request ID must **not** be used to bypass a disputed outcome.
+
+Deployment is independent of activation. CI tests inject fake grants and
+provider replies. A real connection still requires an operator-controlled
+Bridge admission verifier, service-identity credentials and process confinement
+and the M4/M5/M6 acceptance checks. This package does not replace the existing
+submission outbox, reviewer inbox, or issue-completion authority.
+
+The restricted `bridge/local-agent-sender.mjs` binds only registered
+OpenCode/OpenChamber/Open Design/ChatGPT adapters and pins the independently authorized
+native conversation identifier before invoking each adapter. The Linear
+agent session ID and native conversation identifier are never conflated. Remote GPT calls require the
+existing Ubuntu-to-Mac SSH transport; local saved default conversation IDs are
+never used for Bridge-scoped messages.
+
+## Cross-process route-index consistency
+
+All route-index mutations (`startRoute`, `linkRoute`, `updateRouteTurn`,
+and `closeRoute`) serialize the entire read–modify–write transaction with
+a filesystem-exclusive `routes.json.lock` directory. This works across
+independent Node processes sharing the same local route directory, rather
+than only within one process. The durable index is written to a UUID-named,
+exclusive-mode temporary file before atomic rename, and log appends occur
+while holding the same lock. Route IDs also use UUIDs.
+
+Lock acquisition waits up to 20 seconds and fails closed when an abandoned
+or contended lock cannot be safely resolved. The implementation never steals
+an existing lock; an operator should inspect its `owner.json` rather than
+unconditionally delete it. `routes.jsonl` remains an event log rather than
+a transactional database with the index. A storage error between the index
+rename and log append requires reconciliation.
+
+`route-store-concurrency.test.mjs` exercises concurrent same-process and
+cross-process creation/link/update/close operations with separate source
+conversation IDs and verifies there are no lost updates, duplicate route
+IDs, index/log omissions or leftover transient files on success.
+
+## ABR-106 review hardening — protected, opt-in Bridge dispatch
+
+The trusted Bridge verifier binds `jobKey`, immutable `operationId`,
+`organizationId`, repository root/branch, agent, issue, session and host.
+An active canonical job is checked before the provider call; the provider
+cannot mint its own job authorization or transition GitHub/Linear state.
+
+Host state roots must be owned by the service account and mode 0700. Each
+dispatch writes durable, directory-synced accepted/running/completed/uncertain
+records before or after provider effects. Separate, durable operation claims
+prevent retries under a different request ID, while provider-conversation
+locks prevent concurrent turns. Unknown effects fail closed.
+
+Bridge-scoped adapter calls disable ambiguous Open Design retries, apply a
+finite deadline and cancellation signal, and forward correlation IDs across
+the Ubuntu SSH transport. The Mac receiver persists and syncs completed
+results and supports a read-only `lookup` for an existing request ID.
+Remote SSH payload sizes are checked before dispatch claims are created.
+
+Response directories are mode 0700, with reply files mode 0600. The durable
+store bounds response sizes and total claims; `compactCompletedResponses`
+can remove old successful response text while retaining idempotency claims.
+A compacted response cannot be automatically replayed.
+
+The production Bridge and host-specific provider credentials remain subject
+to separate acceptance. No GitHub merging or Linear state changes are
+authorized by these source adapters.
