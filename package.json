@@ -67,7 +67,9 @@
     "registry:validate": "node scripts/validate-agent-registry.mjs",
     "platform:scripts:test": "node --test scripts/platform-scripts.test.mjs scripts/linux/shared-volta-preflight.test.mjs",
     "event-intelligence:shadow:test": "node --test integrations/event-intelligence-model.test.mjs integrations/event-intelligence.test.mjs integrations/event-intelligence-intake.test.mjs integrations/event-intelligence-enrichment.test.mjs integrations/event-intelligence-github-evidence.test.mjs scripts/event-intelligence-mode.test.mjs",
-    "event-intelligence:shadow:run": "node scripts/event-intelligence-shadow-model.mjs"
+    "event-intelligence:shadow:run": "node scripts/event-intelligence-shadow-model.mjs",
+    "event-intelligence:history:replay": "node scripts/event-intelligence-history-replay.mjs",
+    "event-intelligence:history:test": "node --test integrations/event-intelligence-replay.test.mjs integrations/event-intelligence-model.test.mjs"
   },
   "devDependencies": {
     "@openrouter/agent": "^1.0.1",

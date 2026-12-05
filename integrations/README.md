@@ -185,3 +185,15 @@ intake receipts; it archives successful sources, quarantines invalid inputs,
 retains append-only error attempts with a bounded cross-run retry count, and
 prevents concurrent inference on the same receipt using exclusive claims.
 All classifications remain non-authoritative.
+
+### ABR-18 M1 historical replay and decision-quality sampling
+
+`event-intelligence-replay.mjs` takes the existing Bridge-authenticated
+metadata journal, reconstructs only whitelisted normalized GitHub fields,
+and writes deterministic shadow receipts to a separately configured,
+private evaluation directory. Historical PR authorship is **unknown**, not
+inferred from the webhook actor; historical delivery metadata is not
+fresh GitHub verification or permission to review. It also reads the
+separate model-decision directory to report agreement counts without
+exposing event payloads. Empty model decisions mean that no real inference
+quality has been measured.

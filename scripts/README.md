@@ -329,3 +329,14 @@ not modify either live environment or deploy the Worker.
 `integrations/event-intelligence-model.mjs` offline evaluator against
 already-durable receipts. It is deliberately not started from the webhook
 response path or enabled by default.
+
+### ABR-18 historical shadow replay operator command
+
+`event-intelligence-history-replay.mjs` is an explicitly invoked,
+read-only-source/isolated-output evaluation command. It requires
+`EVENT_INTELLIGENCE_MODE=shadow`,
+`EVENT_INTELLIGENCE_HISTORICAL_JOURNAL` pointing to the existing private
+Bridge GitHub event journal, and `EVENT_INTELLIGENCE_REPLAY_ROOT`
+outside that journal's parent directory. Use
+`EVENT_INTELLIGENCE_MAX_EVENTS` (default 500) to bound rows inspected.
+It never calls a model, accesses a webhook token, or sends an agent task.

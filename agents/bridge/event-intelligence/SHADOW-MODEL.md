@@ -61,3 +61,18 @@ A crashed exclusive claim requires explicit operator reconciliation.
 Repository-wide PR submission/update follow-ups are codified in
 `AGENTS.md`, with 3- and 5-minute unresolved-thread checks in
 `.github/workflows/pr-review-followup.yml`.
+
+## Historical replay acceptance (M1)
+
+Use `npm run event-intelligence:history:replay` with explicit
+`EVENT_INTELLIGENCE_HISTORICAL_JOURNAL` and
+`EVENT_INTELLIGENCE_REPLAY_ROOT` on a trusted service account. The output
+must be outside the source journal's parent directory. It converts only
+previously persisted Bridge-authenticated metadata (no comment bodies),
+and assumes missing PR authorship is unknown. The replay is offline and
+never creates an agent handoff.
+
+`npm run event-intelligence:history:test` runs bounded replay and
+replay-metrics fixtures. Decision agreement counts describe differences
+between the deterministic fallback and a separately executed model,
+**not** accuracy against independently labeled review outcomes.

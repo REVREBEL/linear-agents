@@ -689,3 +689,14 @@ for unresolved review threads at approximately 3 and 5 minutes. A nonzero
 count at the second checkpoint fails the follow-up job; contributors must
 still reply to review comments, correct the code, and resolve the threads.
 See `AGENTS.md` and `.github/workflows/pr-review-followup.yml`.
+
+### EventIntelligence historical acceptance replay
+
+`npm run event-intelligence:history:replay` reconstructs conservative,
+metadata-only, offline shadow samples from the authenticated legacy GitHub
+journal into a separate restricted evaluation directory. The command
+reports event coverage, deterministic classifications and the number of
+actual model decisions (which remains zero until separately configured
+inference runs). It does **not** establish label accuracy or enable
+production dispatch. See `agents/bridge/event-intelligence/SHADOW-MODEL.md`
+and `integrations/README.md`.
