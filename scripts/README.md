@@ -325,7 +325,7 @@ not modify either live environment or deploy the Worker.
 
 `event-intelligence-shadow-model.mjs` reads only
 `EVENT_INTELLIGENCE_MODE=shadow`, `JOBS_DIR`, and the separate scoped
-`EVENT_INTELLIGENCE_OPENROUTER_API_KEY`. It invokes the
+`OPENROUTER_API_KEY`. It invokes the
 `integrations/event-intelligence-model.mjs` offline evaluator against
 already-durable receipts. It is deliberately not started from the webhook
 response path or enabled by default.

@@ -22,7 +22,7 @@ restarts, and original decision/delivery hashes are checked on re-read.
 ## Operator-only activation (not a production deployment)
 
 The host must independently provision a *dedicated scoped* secret
-`EVENT_INTELLIGENCE_OPENROUTER_API_KEY` and a private `JOBS_DIR`.
+`OPENROUTER_API_KEY` and a private `JOBS_DIR`.
 Only when the host deliberately sets `EVENT_INTELLIGENCE_MODE=shadow`
 may the standalone runner execute:
 

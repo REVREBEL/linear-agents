@@ -700,3 +700,6 @@ actual model decisions (which remains zero until separately configured
 inference runs). It does **not** establish label accuracy or enable
 production dispatch. See `agents/bridge/event-intelligence/SHADOW-MODEL.md`
 and `integrations/README.md`.
+
+The EventIntelligence shadow runner reuses the existing `OPENROUTER_API_KEY`
+from its invoking shell; it does not require an additional model-specific key.
