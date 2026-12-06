@@ -87,3 +87,36 @@ signal, not a successful model decision. A bounded operator invocation uses
 When OpenRouter responds with HTTP 429, the batch records one immutable,
 retryable attempt and stops rather than consuming retries across the backlog.
 No alternate paid model, agent dispatch or production deployment is enabled.
+
+## Independent decision-quality acceptance (M2)
+
+Run `npm run event-intelligence:quality:report` in isolated shadow mode with
+`EVENT_INTELLIGENCE_REPLAY_ROOT` pointing to the private, existing replay
+directory. Optionally set `EVENT_INTELLIGENCE_VERIFIED_LABEL_FILE` to a
+*separately adjudicated*, owner-only (0600) JSONL file **outside Git**.
+Each line must have this shape (values are illustrative, **not** real labels):
+
+```json
+{"deliveryHash":"<64-character delivery digest>","sourceHash":"<64-character receipt digest>","expectedDecision":"dispatch","expectedIntent":"initial_pr_review","labelSource":"human_verified","evidenceRef":"github:owner/repository#123","reviewedAt":"2026-12-05T00:00:00Z"}
+```
+
+The label is valid only after a person independently checks the original
+event against supporting PR/issue/review evidence and records the matching
+source hash. Neither historical fallback decisions nor model outputs may
+be copied into the label file and called ground truth. Historical journals
+without verified authorship **must not** be used to infer PR authorship.
+
+The read-only evaluator validates owner-only files, receipt integrity,
+source binding and duplicate labels. It calculates decision/intent accuracy,
+missed actionable events, false actionable escalations, and unavailable
+inferences. It does not write events, trigger inference, or dispatch agents.
+Rates have `null` denominators when unsupported by the evidence. With zero
+independent labels or zero classified model receipts, the scorecard reports
+`qualityStatus: "not_evaluated"`, **not** a passing score. A `partial` score
+signals uncovered labels, unavailable inference, or invalid receipts.
+
+The candidate free Gemma model still returned HTTP 429 on the second live
+operator-controlled attempt. The latest isolated host report has no
+successful model decisions and no verified labels; quality acceptance is
+therefore pending, not passed. No automatic paid-model fallback or
+unverified historical labeling is authorized.

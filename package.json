@@ -69,6 +69,8 @@
     "event-intelligence:shadow:test": "node --test integrations/event-intelligence-model.test.mjs integrations/event-intelligence.test.mjs integrations/event-intelligence-intake.test.mjs integrations/event-intelligence-enrichment.test.mjs integrations/event-intelligence-github-evidence.test.mjs scripts/event-intelligence-mode.test.mjs",
     "event-intelligence:shadow:run": "node scripts/event-intelligence-shadow-model.mjs",
     "event-intelligence:history:replay": "node scripts/event-intelligence-history-replay.mjs",
+    "event-intelligence:quality:report": "node scripts/event-intelligence-quality-report.mjs",
+    "event-intelligence:quality:test": "node --test integrations/event-intelligence-quality.test.mjs",
     "event-intelligence:history:test": "node --test integrations/event-intelligence-replay.test.mjs integrations/event-intelligence-model.test.mjs"
   },
   "devDependencies": {
