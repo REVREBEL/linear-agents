@@ -1,0 +1,55 @@
+name: PR Review Follow-up (3m and 5m)
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to check
+        required: true
+        type: number
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  review-followup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Inspect reviews 3 and 5 minutes after PR submission or update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          owner="${REPOSITORY%/*}"
+          repo="${REPOSITORY#*/}"
+          query='query($owner:String!,$repo:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){nodes{isResolved}pageInfo{hasNextPage endCursor}}}}}'
+          for checkpoint in 3 5; do
+            if [[ "$checkpoint" == 3 ]]; then sleep 180; else sleep 120; fi
+            cursor=''
+            unresolved=0
+            pages=0
+            while :; do
+              args=(api graphql -f query="$query" -f owner="$owner" -f repo="$repo" -F number="$PR_NUMBER")
+              if [[ -n "$cursor" ]]; then args+=(-f cursor="$cursor"); fi
+              json="$(gh "${args[@]}")"
+              count="$(jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length' <<< "$json")"
+              unresolved=$((unresolved + count))
+              has_next="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<< "$json")"
+              cursor="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor // ""' <<< "$json")"
+              pages=$((pages+1))
+              if [[ "$has_next" != true ]]; then break; fi
+              if [[ -z "$cursor" || "$pages" -ge 100 ]]; then
+                echo "::error::PR review thread pagination incomplete"
+                exit 1
+              fi
+            done
+            echo "### PR #$PR_NUMBER — +${checkpoint}m: $unresolved unresolved review threads" >> "$GITHUB_STEP_SUMMARY"
+            if (( unresolved > 0 )); then
+              echo "::warning::PR #$PR_NUMBER has $unresolved unresolved review threads at +${checkpoint}m; reviewer/agent must address them."
+            fi
+            if [[ "$checkpoint" == 5 && "$unresolved" -gt 0 ]]; then exit 1; fi
+          done

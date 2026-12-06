@@ -1,0 +1,40 @@
+name: Agent-Connect cross-platform tests
+
+on:
+  pull_request:
+    paths:
+      - 'packages/agent-connect/**'
+      - 'bridge/orchestration/agent-connect-bridge-dispatch.mjs'
+      - 'bridge/orchestration/README.md'
+      - '.github/workflows/agent-connect.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/agent-connect/**'
+      - 'bridge/orchestration/agent-connect-bridge-dispatch.mjs'
+      - 'bridge/orchestration/README.md'
+      - '.github/workflows/agent-connect.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-router:
+    name: Node 22 on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and regression tests
+        shell: bash
+        run: |
+          find packages/agent-connect -type f -name '*.mjs' -not -path '*/test/*' -print0 | xargs -0 -n1 node --check
+          node --test packages/agent-connect/test/*.test.mjs
