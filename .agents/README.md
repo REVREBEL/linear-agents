@@ -80,3 +80,9 @@ Update this README and its manifest together when document IDs, aliases, source 
 ## ABR-17 M4 — Submission skill routing
 
 [submit-work](skills/submit-work/SKILL.md) is the minimal shared managed coding skill. [linear-session-completion](skills/linear-session-completion/SKILL.md) selects the invocation contract; explicitly legacy instructions remain separately documented. [antigravity-linear-workflow](skills/antigravity-linear-workflow/SKILL.md) owns AGY implementation/revision specifics. The trusted launcher supplies the command regardless of skill discovery.
+
+## ABR-116 — Expanded host context and progressive depth
+
+The context manifest now declares 14 reviewed `host.*` README sources, including canonical `/opt/bin`, `/opt/tools`, `/opt/services`, `/opt/config`, `/opt/state`, and `/opt/workspaces`. Existing `host.agent-runtimes`, `host.agent-tools`, and `host.global-tools` IDs remain stable. Host source documentation is maintained under `templates/context/host-roots/` and reconciled independently of runtime installation.
+
+Resolver depth options (`--depth`, `--parent-depth`, `--other-depth`, `--depth-by-type`) are opt-in; omission retains full source-linked README bodies. Depth selection changes presentation only, never Git provenance, dependency order, access boundaries, or dispatch authority. Validate with `python3 scripts/validate-context-contract.py` and `python3 scripts/reconcile-host-root-readmes.py --validate`.
