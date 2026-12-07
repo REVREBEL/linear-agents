@@ -19,7 +19,7 @@ See [AGENTS.md](AGENTS.md) for the current architecture, local file paths, safet
 
 ## Platform installer validation
 
-Run `npm run platform:scripts:test` to validate the Linux/macOS platform scripts and the shared Volta preflight used by both Linux systemd installers. The shared preflight fails closed unless `/opt/global-tools/volta` contains executable Volta and Node shims and the `bridge` service account can execute an installed Node runtime. The installers retain print-only behavior without requiring a host runtime; installation and replacement validate the shared runtime before writing unit files.
+Run `npm run platform:scripts:test` to validate the Linux/macOS platform scripts and the shared Volta preflight used by both Linux systemd installers. The shared preflight fails closed unless `/opt/tools/volta` contains executable Volta and Node shims and the `bridge` service account can execute an installed Node runtime. The installers retain print-only behavior without requiring a host runtime; installation and replacement validate the shared runtime before writing unit files.
 
 ---
 
@@ -73,15 +73,15 @@ The **Linear Agent Bridge** serves as an autonomous software delivery control pl
                      │                                    │
        SSH (Agent Location: Macos)          Database Route (postgres.revrebel.io)
                      ▼                                    ▼
-              macOS RUNTIME HOST                  POSTGRESQL 17 + memU
+              macOS RUNTIME HOST                  POSTGRESQL 18 + memU
          (Desktop Trae, UI Testing)        (agent_memory DB, pgvector, nomic)
 ```
 
 #### Core Architectural Boundaries
 * **Model \\(\neq\\) Agent Runtime:** Models provide probabilistic text and structured tool-call requests; the local host (Ubuntu or macOS) acts as the runtime environment executing approved commands within bounded Git worktrees.
 * **Model \\(\neq\\) Bridge Authority:** Models never hold GitHub App private keys, Linear OAuth tokens, or authority to transition issue states directly. Issue state transitions, PR publication, and session completions belong exclusively to the bridge.
-* **Memory Retrieval \\(\neq\\) Memory Storage:** Deterministic active task checkpoints track immediate execution state; semantic storage (`memU` on PostgreSQL 17 + `pgvector`) manages long-term recall across sessions without modifying active runtime ledgers.
-* **Control Surfaces:** **Linear** holds visible issue state; **GitHub** holds authoritative code state; **PostgreSQL 17** holds durable memory; **Agent Bridge** orchestrates the event lifecycle.
+* **Memory Retrieval \\(\neq\\) Memory Storage:** Deterministic active task checkpoints track immediate execution state; semantic storage (`memU` on PostgreSQL 18 + `pgvector`) manages long-term recall across sessions without modifying active runtime ledgers.
+* **Control Surfaces:** **Linear** holds visible issue state; **GitHub** holds authoritative code state; **PostgreSQL 18** holds durable memory; **Agent Bridge** orchestrates the event lifecycle.
 
 ---
 
@@ -195,8 +195,8 @@ The bridge implements a **Three-Tier Memory Architecture** to overcome LLM conte
 * **Storage:** Private PostgreSQL table / local repository file (`.linear-agent/factory-brain.md` excluded via `.git/info/exclude`).
 * **Contract:** Bounded 40,000-character Markdown document defining architectural invariants, coding rules, and library conventions. Writes are approval-gated; agents cannot save unverified claims or transient debug logs into the brain.
 
-#### Tier 3: Long-Term Semantic Memory (`memU` + PostgreSQL 17)
-* **Storage:** Dedicated `agent_memory` database on `rebel-server.revrebel.io` running PostgreSQL 17.11 + `pgvector` (**ABR-5**).
+#### Tier 3: Long-Term Semantic Memory (`memU` + PostgreSQL 18)
+* **Storage:** Dedicated `agent_memory` database on `rebel-server.revrebel.io` running Percona PostgreSQL 18 on port 5433 + `pgvector` (**ABR-5**).
 * **Contract:** Embeds episodic task learnings using local Ollama (`nomic-embed-text`). Promotion into semantic memory occurs **only after** code passes tests, PR review is approved, and the Submission Coordinator verifies the matching commit SHA.
 
 #### Upstream Session Intelligence Evaluation (ABR-11, ABR-12, ABR-13)
@@ -348,7 +348,7 @@ For local development with the root `.env`, continue to use `bash scripts/with-e
 
 ## Local environment and Terraform
 
-All local credentials and Cloudflare resource IDs are configured through one root [`.env.example`](.env.example). Copy it to an ignored `.env`. Use [`scripts/with-env.sh`](scripts/with-env.sh) to load that file for Terraform, local Worker development, production Worker secret uploads and manual bridge launches. No per-Agent `.dev.vars.example` or `.tfvars` file is required. See the [Cloudflare setup guide](infrastructure/cloudflare/README.md) before importing existing security resources; do not run Terraform apply until the deployed WAF ruleset and list are reconciled.
+Use [`.env.example`](.env.example) as a shell-compatible reference template for local commands. On Ubuntu use `LINEAR_AGENTS_ENV_FILE` to select an operator-controlled template under `/opt/config/agent-bridge/` and supply the scoped Connect bootstrap environment from `/opt/secrets/agent-bridge.env` (root-owned, mode 0600). The wrapper resolves exported `op://` references via `op run` before dispatch; no resolved credential file is written. Use `/opt/bin` for canonical tool entrypoints. Local macOS development may retain an ignored trusted `.env` containing references. Use [`scripts/with-env.sh`](scripts/with-env.sh) to load that file for Terraform, local Worker development, production Worker secret uploads and manual bridge launches. No per-Agent `.dev.vars.example` or `.tfvars` file is required. See the [Cloudflare setup guide](infrastructure/cloudflare/README.md) before importing existing security resources; do not run Terraform apply until the deployed WAF ruleset and list are reconciled.
 
 
 | Agent | Worker directory | Worker hostname | Tunnel hostname |

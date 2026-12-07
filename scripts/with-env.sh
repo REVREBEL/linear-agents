@@ -6,17 +6,47 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export REPO_ROOT
 
-ENV_FILE="${LINEAR_AGENTS_ENV_FILE:-${REPO_ROOT}/.env}"
-if [[ ! -f "${ENV_FILE}" ]]; then
-  echo "Missing ${ENV_FILE}. Copy .env.example to .env and fill it." >&2
-  exit 1
+# The operator supplies a trusted shell-compatible reference template.
+# Resolve exported op:// references before dispatch; never source resolved values.
+resolved=false
+if [[ "${1:-}" == --resolved-env ]]; then
+  resolved=true
+  shift
 fi
-set -a
+if [[ "$resolved" == false ]]; then
+  ENV_FILE="${LINEAR_AGENTS_ENV_FILE:-${REPO_ROOT}/.env}"
+  if [[ ! -f "${ENV_FILE}" ]]; then
+    echo "Missing ${ENV_FILE}. Select a trusted reference template with LINEAR_AGENTS_ENV_FILE." >&2
+    exit 1
+  fi
+  set -a
 
-# Source only your own trusted local .env (this is a shell file).
-# shellcheck disable=SC1090
-source "${ENV_FILE}"
-set +a
+  # Source only the operator-selected trusted template (a shell file).
+  # shellcheck disable=SC1090
+  source "${ENV_FILE}"
+  set +a
+fi
+
+has_references() {
+  local name
+  while IFS= read -r name; do
+    if [[ "${!name:-}" == op://* ]]; then return 0; fi
+  done < <(compgen -e)
+  return 1
+}
+if has_references; then
+  if [[ "$resolved" == true ]]; then
+    echo "Unresolved 1Password references; refusing to dispatch." >&2
+    exit 1
+  fi
+  if ! command -v op >/dev/null 2>&1; then
+    echo "1Password CLI is required for secret references." >&2
+    exit 127
+  fi
+  exec op run -- bash "${BASH_SOURCE[0]}" --resolved-env "$@"
+fi
+# Do not expose the Connect bootstrap credential to Worker or Terraform commands.
+unset OP_CONNECT_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 
 usage() {
   echo "Usage: scripts/with-env.sh terraform <terraform args...>" >&2

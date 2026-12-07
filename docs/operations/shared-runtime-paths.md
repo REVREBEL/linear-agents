@@ -1,14 +1,26 @@
 # Shared runtime and agent profile paths
 
-The Ubuntu Bridge host keeps shared executable runtimes and agent profiles under `/opt`; home directories and the Agent Bridge checkout route to those canonical locations with symlinks.
+December 2026 migration target (ABR-119 and related deployment tickets):
 
-| Purpose | Canonical path | Bridge home route | Checkout route |
-|---|---|---|---|
-| Volta runtime and Node toolchains | `/opt/global-tools/volta` | `/home/bridge/.volta` | `/home/bridge/agent-bridge/.volta` |
-| Kilo profile and agent definitions | `/opt/agents/kilo/.kilo` | `/home/bridge/.kilo` | `/home/bridge/agent-bridge/.kilo` |
+| Purpose | Canonical path |
+|---|---|
+| Tool entrypoints | `/opt/bin` |
+| Volta and Node toolchains | `/opt/tools/volta` |
+| Agent Bridge immutable release | `/opt/services/agent-bridge` |
+| Agent Connect immutable release | `/opt/services/agent-connect` |
+| MemU CLI | `/opt/services/memu/.venv/bin/memu` |
+| Agent Bridge durable state | `/opt/state/services/agent-bridge` |
+| Agent Connect durable state | `/opt/state/services/agent-connect` |
+| Non-secret reference templates | `/opt/config/<service>/` |
+| Protected Connect bootstrap environment | `/opt/secrets/<service>.env` |
+| Managed worktrees | `/var/lib/agent-bridge/worktrees` |
 
-The Agent Bridge systemd service and Linux installer templates set `VOLTA_HOME=/opt/global-tools/volta` and prepend `/opt/global-tools/volta/bin` to `PATH`. Do not install or initialize Volta inside the repository checkout.
+Use `/opt/bin` on PATH and keep immutable releases separate from writable
+state. The scoped Connect bootstrap files are root-owned mode 0600; resolve
+references with `op run` within the approved service or operator boundary.
+Privileged memory authority requires independently verified immutable
+executables and trusted ancestors; shared tool paths are not proof of trust.
+PostgreSQL 18 remains in its native installation on port 5433.
 
-Kilo agent definitions belong in `/opt/agents/kilo/.kilo/agents`. Do not store a second profile copy in the checkout. The checkout-level `.kilo` and `.volta` entries are host symlinks and are intentionally excluded from Git.
-
-The previous nested Volta directory was retained at `/opt/global-tools/archive/bridge-agent-bridge-volta-20261122`; the previous nested Kilo directory was retained at `/opt/agents/kilo/project-kilo-config-archive-20261122` for rollback reference.
+Legacy home and checkout symlinks are migration inputs, not the canonical
+deployment. Preserve rollback state until the deployment acceptance passes.

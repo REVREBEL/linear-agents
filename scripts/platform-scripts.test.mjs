@@ -179,3 +179,37 @@ globalThis.fetch = async (url, options = {}) => {
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("with-env resolves references once and strips bootstrap credentials before dispatch", () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), "bridge-op-test-"));
+  try {
+    const envFile = path.join(temp, "references.env");
+    writeFileSync(envFile, 'LINEAR_API_KEY="op://srv-agent-bridge/test/key"\n');
+    writeFileSync(path.join(temp, "op"), '#!/bin/bash\n[[ "$1 $2" == "run --" ]] || exit 90\nshift 2\nexport LINEAR_API_KEY=synthetic-resolved\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(path.join(temp, "node"), '#!/bin/bash\n[[ "$LINEAR_API_KEY" == synthetic-resolved && -z "${OP_CONNECT_TOKEN:-}" && -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]] || exit 91\nprintf "dispatch-ok\\n"\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: temp + ":/usr/bin:/bin", LINEAR_AGENTS_ENV_FILE: envFile, OP_CONNECT_TOKEN: "synthetic-bootstrap", OP_SERVICE_ACCOUNT_TOKEN: "synthetic-bootstrap" };
+    const args = [path.join(root, "scripts/with-env.sh"), "linear-projects"];
+    const result = spawnSync("bash", args, { env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), "dispatch-ok");
+
+    // A successful but incomplete resolver must not dispatch or recurse.
+    writeFileSync(path.join(temp, "op"), '#!/bin/bash\nshift 2\nexec "$@"\n', { mode: 0o755 });
+    const unresolved = spawnSync("bash", args, { env, encoding: "utf8" });
+    assert.equal(unresolved.status, 1);
+    assert.match(unresolved.stderr, /Unresolved 1Password references/);
+    assert.equal(unresolved.stdout, "");
+
+    // A resolver error must propagate without launching the command.
+    writeFileSync(path.join(temp, "op"), '#!/bin/bash\nexit 42\n', { mode: 0o755 });
+    const failed = spawnSync("bash", args, { env, encoding: "utf8" });
+    assert.equal(failed.status, 42);
+    assert.equal(failed.stdout, "");
+
+    // Pre-resolved local development configuration remains supported.
+    writeFileSync(envFile, "LINEAR_API_KEY=synthetic-resolved\n");
+    const local = spawnSync("bash", args, { env, encoding: "utf8" });
+    assert.equal(local.status, 0, local.stderr);
+    assert.equal(local.stdout.trim(), "dispatch-ok");
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});

@@ -11,6 +11,9 @@ import subprocess
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BINDING = pathlib.Path("/etc/agent-bridge/managed-submission-host.mjs")
 SERVICE = "agent-bridge.service"
+BRIDGE_RELEASE = pathlib.Path("/opt/services/agent-bridge")
+CONNECT_RELEASE = pathlib.Path("/opt/services/agent-connect")
+CONNECT_STATE = pathlib.Path("/opt/state/services/agent-connect")
 
 
 def run(args, timeout=8):
@@ -81,7 +84,7 @@ def main():
     user = property_value("User")
     uid = None
     try:
-        uid = pwd.getpwnam(user).pw_uid if user == "bridge" else None
+        uid = pwd.getpwnam(user).pw_uid if user == "agent-bridge" else None
     except KeyError:
         pass
     state = property_value("ActiveState")
@@ -96,6 +99,14 @@ def main():
                             "--untracked-files=no"]) if release else (1, "")
     result = {"schemaVersion": 1, "mode": "read_only_host_probe",
               "releasePath": str(release) if release else None,
+              "expectedReleasePath": str(BRIDGE_RELEASE),
+              "canonicalRelease": release == BRIDGE_RELEASE,
+              "agentConnectPaths": {
+                  "release": str(CONNECT_RELEASE),
+                  "state": str(CONNECT_STATE),
+                  "releasePresent": CONNECT_RELEASE.is_dir(),
+                  "statePresent": CONNECT_STATE.is_dir(),
+              },
               "commit": head if head_rc == 0 and len(head) == 40 else None,
               "trackedClean": status_rc == 0 and not dirty, "serviceState": state,
               "serviceUid": uid, "protectedBindingPresent": trusted_binding_present(),
@@ -106,7 +117,7 @@ def main():
               "liveProviderIdentityAndPermissions": "unverified",
               "livePublication": "unverified", "macTransport": "unverified",
               "deploymentAuthorized": False, "releaseReady": False}
-    if uid and (os.getuid() == uid or os.getuid() == 0):
+    if uid is not None and (os.getuid() == uid or os.getuid() == 0):
         prefix = [] if os.getuid() == uid else ["/usr/sbin/runuser", "-u", user, "--"]
         node = args.node
         if node is None and pid and pid.isdecimal() and int(pid) > 0:

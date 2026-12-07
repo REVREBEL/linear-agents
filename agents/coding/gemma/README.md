@@ -78,7 +78,7 @@ For a smoke test, authenticate to `http://127.0.0.1:4000/v1/chat/completions` wi
 
 Virtual-key creation/configuration depends on the installed LiteLLM database/auth setup; verify this on the running service before enabling the profile. `GEMMA_ENABLED` must remain disabled until the scoped credential exists and an end-to-end isolated job + Linear completion test succeeds. Never merge, deploy, or restart production services as part of this documentation-only setup.
 
-**Important:** The existing `/home/bridge/agent-bridge` checkout contains ignored `.env` and `.venv` state. Do not reset or clean it. Gemma's source write permissions apply only to its disposable development repository under `/home/rebel/`.
+**Important:** The ABR-119 target is immutable code under `/opt/services/agent-bridge` and durable state under `/opt/state/services/agent-bridge`. Do not reset or clean legacy checkouts that may contain ignored state. The memU target is `/opt/services/memu/.venv/bin/memu` with PostgreSQL 18 on port 5433. Operator-managed provider references are resolved using `op run`; do not give Gemma the Bridge or memU Connect token. Gemma's source write permissions apply only to its disposable development repository under `/home/rebel/`.
 
 ## Verify 1Password integration on Ubuntu
 
