@@ -87,7 +87,8 @@ def validate_bootstrap_manifest(manifest, label):
     for doc_id, locator in documents.items():
         if not isinstance(doc_id, str) or not re.fullmatch(r"[a-z][a-z0-9.-]+", doc_id):
             raise ValueError(f"{label}: invalid document ID {doc_id!r}")
-        if not isinstance(locator, dict) or set(locator) != {"root", "path"}:
+        if (not isinstance(locator, dict) or not {"root", "path"}.issubset(locator)
+                or set(locator) - {"root", "path", "source"}):
             raise ValueError(f"{label}: invalid locator for {doc_id}")
         root, raw_path = locator["root"], locator["path"]
         if root not in roots or not isinstance(raw_path, str):
