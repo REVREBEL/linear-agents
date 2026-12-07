@@ -355,3 +355,8 @@ delivery/source hashes, verified outcomes, adjudication evidence, and dates.
 The scorer never infers labels from deterministic classifications and never
 claims an accuracy score when no validated sample exists. Run
 `npm run event-intelligence:quality:test` for offline fixtures.
+
+
+### Environment and host-readiness migration
+
+`with-env.sh` loads the operator-selected shell-compatible reference template and resolves exported `op://` values using `op run` before dispatch. It refuses unresolved references and removes Connect bootstrap tokens from the dispatched environment. `submission-host-readiness.py` reports the `/opt/services/agent-bridge` target and Agent Connect release and state paths; those observations do not authorize deployment. Live Connect verification remains a separate operator gate.
