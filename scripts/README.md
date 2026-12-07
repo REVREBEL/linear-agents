@@ -355,3 +355,11 @@ delivery/source hashes, verified outcomes, adjudication evidence, and dates.
 The scorer never infers labels from deterministic classifications and never
 claims an accuracy score when no validated sample exists. Run
 `npm run event-intelligence:quality:test` for offline fixtures.
+
+## ABR-116 — Host context v2 migration commands
+
+`agent_context_cli.py` and `context_resolver.py` support optional progressive-disclosure depth 0 (ownership), 1 (contracts), or 2 (complete source) through `--depth`; `--parent-depth` applies to direct selections, `--other-depth` to dependencies, and `--depth-by-type repo=N,host=N` takes precedence by document type. Without a depth argument the original complete README contract is unchanged.
+
+`validate-context-contract.py` now checks the locked, ordered tier headings for the new host-root sources; `reconcile-host-root-readmes.py --validate` checks all 14 Git-owned host documents. `publish-context-templates.py` targets `/opt/config/agent-bridge/context`, and `install-agent-context.py` defaults to `/opt/bin/agent-context`. The staged, non-dispatching inventory in `reconcile-agent-runtimes.py` uses `/opt/tools/volta` and `/opt/bin` with the dedicated `agent-bridge` identity.
+
+Run `PYTHONPATH=scripts python3 -m unittest scripts/test_context_contract.py scripts/test_context_cross_root.py scripts/test_context_depth.py` and `python3 scripts/reconcile-host-root-readmes.py --validate`. These commands validate reviewed sources without deploying services or exposing credentials.
