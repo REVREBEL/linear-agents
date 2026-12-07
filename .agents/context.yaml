@@ -1,6 +1,5 @@
-# Context v1 metadata declaration. ABR-73 provides CLI validation; C3 adds retrieval.
-# Paths under the "repo" root are relative to this project's root (the .agents/ parent).
-# Host roots are optional; existence and source retrieval belong to C3-C5.
+# Agent Context v1 metadata contract with additive ABR-116 v2 host roots.
+# Legacy host root IDs remain stable for existing consumers.
 contextVersion: 1
 project: agent-bridge
 roots:
@@ -19,20 +18,134 @@ roots:
     environment: AGENT_CONTEXT_GLOBAL_TOOLS_ROOT
     default: /opt/global-tools
     required: false
+  host-bin:
+    environment: AGENT_CONTEXT_BIN_ROOT
+    default: /opt/bin
+    required: false
+  host-tools:
+    environment: AGENT_CONTEXT_TOOLS_ROOT
+    default: /opt/tools
+    required: false
+  host-services:
+    environment: AGENT_CONTEXT_SERVICES_ROOT
+    default: /opt/services
+    required: false
+  host-config:
+    environment: AGENT_CONTEXT_CONFIG_ROOT
+    default: /opt/config
+    required: false
+  host-state:
+    environment: AGENT_CONTEXT_STATE_ROOT
+    default: /opt/state
+    required: false
+  host-workspaces:
+    environment: AGENT_CONTEXT_WORKSPACES_ROOT
+    default: /opt/workspaces
+    required: false
+  host-cache:
+    environment: AGENT_CONTEXT_CACHE_ROOT
+    default: /opt/cache
+    required: false
+  host-secrets:
+    environment: AGENT_CONTEXT_SECRETS_ROOT
+    default: /opt/secrets
+    required: false
+  host-docker:
+    environment: AGENT_CONTEXT_DOCKER_ROOT
+    default: /opt/docker
+    required: false
+  host-backup:
+    environment: AGENT_CONTEXT_BACKUP_ROOT
+    default: /opt/backup
+    required: false
+  host-scripts:
+    environment: AGENT_CONTEXT_SCRIPTS_ROOT
+    default: /opt/scripts
+    required: false
 documents:
-  repo.bootstrap: {root: repo, path: .agents/README.md}
-  repo.agents: {root: repo, path: agents/README.md}
-  repo.bridge: {root: repo, path: bridge/README.md}
-  repo.jobs: {root: repo, path: jobs/README.md}
-  repo.memory: {root: repo, path: memory/README.md}
-  repo.memory.migrations: {root: repo, path: memory/migrations/README.md}
-  repo.memory.scripts: {root: repo, path: memory/scripts/README.md}
-  repo.integrations: {root: repo, path: integrations/README.md}
-  repo.integrations.litellm: {root: repo, path: integrations/litellm/README.md}
-  repo.integrations.openrouter: {root: repo, path: integrations/openrouter/README.md}
-  host.agent-runtimes: {root: host-agents, path: README.md}
-  host.agent-tools: {root: host-agent-tools, path: README.md}
-  host.global-tools: {root: host-global-tools, path: README.md}
+  repo.bootstrap:
+    root: repo
+    path: .agents/README.md
+  repo.agents:
+    root: repo
+    path: agents/README.md
+  repo.bridge:
+    root: repo
+    path: bridge/README.md
+  repo.jobs:
+    root: repo
+    path: jobs/README.md
+  repo.memory:
+    root: repo
+    path: memory/README.md
+  repo.memory.migrations:
+    root: repo
+    path: memory/migrations/README.md
+  repo.memory.scripts:
+    root: repo
+    path: memory/scripts/README.md
+  repo.integrations:
+    root: repo
+    path: integrations/README.md
+  repo.integrations.litellm:
+    root: repo
+    path: integrations/litellm/README.md
+  repo.integrations.openrouter:
+    root: repo
+    path: integrations/openrouter/README.md
+  host.agent-runtimes:
+    root: host-agents
+    path: README.md
+  host.agent-tools:
+    root: host-agent-tools
+    path: README.md
+  host.global-tools:
+    root: host-global-tools
+    path: README.md
+  host.bin:
+    root: host-bin
+    path: README.md
+    source: templates/context/host-roots/bin/README.md
+  host.tools:
+    root: host-tools
+    path: README.md
+    source: templates/context/host-roots/tools/README.md
+  host.services:
+    root: host-services
+    path: README.md
+    source: templates/context/host-roots/services/README.md
+  host.config:
+    root: host-config
+    path: README.md
+    source: templates/context/host-roots/config/README.md
+  host.state:
+    root: host-state
+    path: README.md
+    source: templates/context/host-roots/state/README.md
+  host.workspaces:
+    root: host-workspaces
+    path: README.md
+    source: templates/context/host-roots/workspaces/README.md
+  host.cache:
+    root: host-cache
+    path: README.md
+    source: templates/context/host-roots/cache/README.md
+  host.secrets:
+    root: host-secrets
+    path: README.md
+    source: templates/context/host-roots/secrets/README.md
+  host.docker:
+    root: host-docker
+    path: README.md
+    source: templates/context/host-roots/docker/README.md
+  host.backup:
+    root: host-backup
+    path: README.md
+    source: templates/context/host-roots/backup/README.md
+  host.scripts:
+    root: host-scripts
+    path: README.md
+    source: templates/context/host-roots/scripts/README.md
 entrypoints:
   default: repo.bootstrap
   profiles: repo.agents
@@ -40,3 +153,7 @@ entrypoints:
   memory: repo.memory
   integrations: repo.integrations
   runtime: host.agent-runtimes
+  toolchains: host.tools
+  services: host.services
+  state: host.state
+  workspaces: host.workspaces

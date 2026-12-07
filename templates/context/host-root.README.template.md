@@ -1,8 +1,8 @@
 ---
 context:
-  id: host.replace-with-root
+  id: "host.replace-with-root"
   version: 1
-  title: Replace with host-tooling root
+  title: "Replace with host-tooling root"
   topics: [host, tooling, runtime]
   requires: []
   applies_to: ["**/*"]

@@ -47,7 +47,7 @@ class AgentContextInstallerTests(unittest.TestCase):
         binary = self.make_archive()
         for args, expected in (
             (["--version"], "agent-context 0.3.0"),
-            (["--repo-root", str(ROOT), "validate"], "13 source-backed README contracts"),
+            (["--repo-root", str(ROOT), "validate"], "24 source-backed README contracts"),
         ):
             with self.subTest(args=args):
                 proc = subprocess.run(

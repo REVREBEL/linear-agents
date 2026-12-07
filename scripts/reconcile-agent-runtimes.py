@@ -49,10 +49,10 @@ def validate(source):
         fail("Only schema v1 staged-not-integrated inventories are supported")
     if source["launcher"] != "/opt/agent-tools/bin/agent-exec":
         fail("Launcher path is not the reviewed agent-exec wrapper")
-    if source["defaultNodeHome"] != "/opt/global-tools/volta":
-        fail("Node home must use the approved /opt/global-tools/volta root")
-    if source["agentIdentity"] != "bridge":
-        fail("Host agent identity must be explicitly set to bridge")
+    if source["defaultNodeHome"] != "/opt/tools/volta":
+        fail("Node home must use the approved /opt/tools/volta root")
+    if source["agentIdentity"] != "agent-bridge":
+        fail("Host agent identity must be explicitly set to agent-bridge")
     if not isinstance(source["agents"], dict) or set(source["agents"]) != HARNESS_NAMES:
         fail("Runtime inventory must list exactly the four reviewed harnesses")
     for name, entry in source["agents"].items():
@@ -67,14 +67,14 @@ def validate(source):
         if entry["enabledForDispatch"] is not False:
             fail(f"{name}: never enable dispatch through host inventory")
         if name == "opencode":
-            if entry["kind"] != "native" or entry["command"] != "/opt/agent-tools/bin/opencode":
+            if entry["kind"] != "native" or entry["command"] != "/opt/bin/opencode":
                 fail("OpenCode must use its reviewed native executable")
             if entry.get("service") != "opencode-central.service":
                 fail("Keep the existing OpenCode service name as passive metadata")
         else:
             if entry["kind"] != "volta" or entry.get("service") is not None:
                 fail(f"{name}: expected Volta-installed CLI without service registration")
-            if entry["command"] != f"/opt/global-tools/volta/bin/{name}":
+            if entry["command"] != f"/opt/bin/{name}":
                 fail(f"{name}: CLI must point at approved Volta shim")
         ensure_absolute_child(entry["command"], "/opt")
 
