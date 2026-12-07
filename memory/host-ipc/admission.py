@@ -5,7 +5,7 @@ import os
 import pathlib
 import stat
 
-LEDGER = "/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state"
+LEDGER = "/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state"
 ADMITTED = frozenset(("queued", "launching", "running", "waiting_quota",
                       "awaiting_external", "completed"))
 

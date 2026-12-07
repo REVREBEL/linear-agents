@@ -1,12 +1,12 @@
 [Unit]
 Description=REVREBEL verified-memory root authority (operator activation only)
-After=postgresql.service agent-bridge.service
+After=postgresql.service op-connect.service agent-bridge.service
 RequiresMountsFor=/var/lib/bridge-memory-authority /var/lib/bridge-memory-authority-code
 
 [Service]
 Type=simple
 User=root
-Group=bridge
+Group=agent-bridge
 UMask=0077
 WorkingDirectory=/var/lib/bridge-memory-authority-code
 # No ignored Python cache files in an exact SHA-pinned root checkout.

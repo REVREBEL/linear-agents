@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Validate the shared Volta installation before writing systemd units.
 verify_shared_volta_runtime() {
-  local volta_home="${1:-/opt/global-tools/volta}"
+  local volta_home="${1:-/opt/tools/volta}"
   local service_user="${2:-bridge}"
   local node_binary
   [[ -d "$volta_home" ]] || { echo "Shared Volta runtime missing: $volta_home" >&2; return 1; }

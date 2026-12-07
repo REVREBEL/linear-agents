@@ -1,16 +1,17 @@
 [Unit]
 Description=Agent Bridge (immutable code, separated writable runtime)
 Wants=network-online.target
-After=network-online.target
+After=network-online.target postgresql.service op-connect.service
 
 [Service]
 Type=simple
-User=bridge
-Group=bridge
-WorkingDirectory=/home/bridge/agent-bridge
-Environment=HOME=/home/bridge
-Environment=VOLTA_HOME=/opt/global-tools/volta
-Environment=PATH=/opt/global-tools/volta/bin:/home/agent-bridge/.bun/bin:/home/agent-bridge/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+User=agent-bridge
+Group=agent-bridge
+WorkingDirectory=/opt/services/agent-bridge
+EnvironmentFile=/opt/secrets/agent-bridge.env
+Environment=HOME=/opt/state/services/agent-bridge
+Environment=VOLTA_HOME=/opt/tools/volta
+Environment=PATH=/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 # Noninteractive Bash would evaluate BASH_ENV before the launcher executes.
 # Strip untrusted shell startup hooks at the service boundary.
 ExecStart=/usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE /usr/bin/bash /var/lib/bridge-runtime/scripts/linux/launch-sealed-bridge.sh
@@ -20,6 +21,11 @@ TimeoutStopSec=30
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictNamespaces=true
+ReadWritePaths=/opt/state/services/agent-bridge /var/lib/agent-bridge/worktrees
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=agent-bridge

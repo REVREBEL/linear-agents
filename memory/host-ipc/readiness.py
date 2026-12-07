@@ -173,7 +173,7 @@ def client_readable():
         return False
     try:
         st = pathlib.Path(CLIENT).lstat()
-        user = pwd.getpwnam("bridge")
+        user = pwd.getpwnam("agent-bridge")
         return ((st.st_uid == user.pw_uid and bool(st.st_mode & 0o400)) or
                 (st.st_gid == user.pw_gid and bool(st.st_mode & 0o040)) or
                 bool(st.st_mode & 0o004))
@@ -183,7 +183,7 @@ def client_readable():
 
 def socket_live(run=subprocess.run):
     try:
-        user = pwd.getpwnam("bridge")
+        user = pwd.getpwnam("agent-bridge")
         node = pathlib.Path(SOCK)
         st = node.lstat()
         base = node.parent.lstat()
@@ -335,7 +335,7 @@ def systemd_unit_exists(run=subprocess.run):
                       if "=" in line)
         for field,value in {
             "FragmentPath":deployed, "DropInPaths":"","User":"root",
-            "Group":"bridge","NoNewPrivileges":"yes",
+            "Group":"agent-bridge","NoNewPrivileges":"yes",
             "ProtectSystem":"strict","ProtectHome":"read-only",
             "PrivateTmp":"yes","ActiveState":"active",
         }.items():

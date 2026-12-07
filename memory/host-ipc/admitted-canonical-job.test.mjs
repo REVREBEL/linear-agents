@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {admittedCanonicalJob} from "./admitted-canonical-job.mjs";
-const root="/home/bridge/agent-bridge";
-const ledgerRoot=root+"/linear-agent-bridge/linear-jobs/job-state";
+const root="/opt/services/agent-bridge";
+const ledgerRoot="/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state";
 const key="qwen:delivery-test",issue="ABR-59";
 const record={jobKey:key,trustedJob:{jobId:"delivery-test",scope:{
   tenantId:"tenant",agentId:"qwen",repositoryId:"REVREBEL/linear-agents",issueId:issue}}};
