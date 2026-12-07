@@ -31,4 +31,4 @@ export BRIDGE_RUNTIME_PROJECT_DIR="$DATA_DIR"
 export NODE_ENV=production
 [[ -n "${BRIDGE_SHARED_SECRET:-}" ]] || exit 1
 # This root-owned executable has already passed the explicit Node 20+ check.
-exec /usr/bin/node "$CODE_FILE"
+exec /opt/bin/node "$CODE_FILE"
