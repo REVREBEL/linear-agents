@@ -20,7 +20,7 @@ export function selectPinnedMemoryJob(config,operation,jobKey){
     known.add(repo);
   }
   if(Object.keys(config.sourceCheckouts).sort().join(",")!==[...known].sort().join(",")||
-     config.ledgerRoot!=="/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state")deny();
+     config.ledgerRoot!=="/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state")deny();
   for(const source of Object.values(config.sourceCheckouts)){
     if(!source||typeof source!=="object"||Object.keys(source).sort().join(",")!=="headSha,root"||
        typeof source.root!=="string"||!source.root.startsWith("/var/lib/bridge-memory-sources/")||

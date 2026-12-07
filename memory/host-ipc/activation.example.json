@@ -10,7 +10,7 @@
     "releaseSha": "0000000000000000000000000000000000000000"
   },
   "repositories": {
-    "/home/bridge/agent-bridge": "REVREBEL/linear-agents"
+    "/opt/services/agent-bridge": "REVREBEL/linear-agents"
   },
   "jobs": [
     {
@@ -46,5 +46,5 @@
       "headSha": "0000000000000000000000000000000000000000"
     }
   },
-  "ledgerRoot": "/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state"
+  "ledgerRoot": "/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state"
 }

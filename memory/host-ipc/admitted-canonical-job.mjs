@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {createHash} from "node:crypto";
 
-const LEDGER="/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state";
+const LEDGER="/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state";
 const STATES=new Set(["queued","launching","running","waiting_quota",
   "awaiting_external","completed"]);
 async function jsonFile(filename){

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $(id -un) == bridge ]] || { echo 'Run as bridge' >&2; exit 1; }
+[[ $(id -un) == agent-bridge ]] || { echo 'Run as agent-bridge' >&2; exit 1; }
 umask 077
 export PATH=/usr/bin:/bin
 while IFS= read -r name; do
   [[ "$name" == PG* || "$name" == MEMU_* ]] && unset "$name"
 done < <(compgen -e)
 PG=/usr/lib/postgresql/18/bin
-NODE=/opt/global-tools/volta/tools/image/node/26.13.0/bin/node
+NODE=/opt/bin/node
 HERE=$(cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(mktemp -d /var/tmp/abr59-m12.XXXXXXXX)
-AUTH=$(mktemp -d /home/bridge/.abr59-m12.XXXXXXXX)
+AUTH=$(mktemp -d /var/tmp/abr59-m12-auth.XXXXXXXX)
 cleanup() {
   if [[ -f "$ROOT/data/postmaster.pid" ]]; then
     "$PG/pg_ctl" -D "$ROOT/data" -m immediate -w stop >/dev/null 2>&1 || {
@@ -25,9 +25,9 @@ mkdir "$ROOT/socket" "$ROOT/home"
 "$PG/initdb" -D "$ROOT/data" -A peer -U postgres --no-instructions >"$ROOT/init.log" 2>&1
 "$NODE" "$HERE/memu-restricted-db-canary.mjs" --roles > "$ROOT/roles"
 printf 'local all all peer map=m12fixture\n' > "$ROOT/data/pg_hba.conf"
-printf 'm12fixture bridge postgres\n' > "$ROOT/data/pg_ident.conf"
+printf 'm12fixture agent-bridge postgres\n' > "$ROOT/data/pg_ident.conf"
 while read -r reader writer user agent; do
-  printf 'm12fixture bridge %s\nm12fixture bridge %s\n' "$reader" "$writer" >> "$ROOT/data/pg_ident.conf"
+  printf 'm12fixture agent-bridge %s\nm12fixture agent-bridge %s\n' "$reader" "$writer" >> "$ROOT/data/pg_ident.conf"
 done < "$ROOT/roles"
 start() {
   "$PG/pg_ctl" -D "$ROOT/data" -l "$ROOT/postgres.log" -o "-h '' -k $ROOT/socket -p 55441 -c unix_socket_permissions=0700" -w start >/dev/null
@@ -40,7 +40,7 @@ export PGDATABASE=abr59_m12
 psql_private -c 'CREATE ROLE bridge NOLOGIN; CREATE SCHEMA memu; CREATE EXTENSION vector WITH SCHEMA public; ALTER DATABASE abr59_m12 SET search_path TO memu,public;'
 # Bootstrap native schema as disposable administrator only; no production DSN.
 dsn="postgresql://postgres@/abr59_m12?host=$PGHOST&port=55441"
-printf '%s' '{"user":{"user_id":"bootstrap","agent_id":"bootstrap"},"resource":[],"recall_files":[]}' | env -i PATH=/usr/bin:/bin HOME="$ROOT/home" MEMU_CONFIG_ENV="$ROOT/no-config" MEMU_DB="$dsn" MEMU_MEMORY_MODE=local MEMU_EMBED_MODEL=nomic-embed-text MEMU_EMBED_PROVIDER=openai MEMU_BASE_URL=http://127.0.0.1:11434/v1 MEMU_API_KEY=local MEMU_TELEMETRY=0 /opt/agents/memu/.venv/bin/memu commit - --json >"$ROOT/bootstrap.log" 2>&1
+printf '%s' '{"user":{"user_id":"bootstrap","agent_id":"bootstrap"},"resource":[],"recall_files":[]}' | env -i PATH=/usr/bin:/bin HOME="$ROOT/home" MEMU_CONFIG_ENV="$ROOT/no-config" MEMU_DB="$dsn" MEMU_MEMORY_MODE=local MEMU_EMBED_MODEL=nomic-embed-text MEMU_EMBED_PROVIDER=openai MEMU_BASE_URL=http://127.0.0.1:11434/v1 MEMU_API_KEY=local MEMU_TELEMETRY=0 /opt/services/memu/.venv/bin/memu commit - --json >"$ROOT/bootstrap.log" 2>&1
 # Simulate the actual legacy Bridge ownership before migration.
 psql_private -c 'ALTER SCHEMA memu OWNER TO bridge; ALTER TABLE memu.recall_files OWNER TO bridge; ALTER TABLE memu.recall_file_segments OWNER TO bridge; ALTER TABLE memu.resources OWNER TO bridge; ALTER TABLE memu.alembic_version OWNER TO bridge;'
 psql_private -f "$HERE/../migrations/002_memu_scope_authority.sql"
