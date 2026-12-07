@@ -1,8 +1,8 @@
 ---
 context:
-  id: repo.replace-with-domain
+  id: "repo.replace-with-domain"
   version: 1
-  title: Replace with folder responsibility
+  title: "Replace with folder responsibility"
   topics: [replace-topic]
   requires: []
   applies_to: ["relative/folder/**"]

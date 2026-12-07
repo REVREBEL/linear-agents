@@ -2,7 +2,7 @@
 set -euo pipefail
 [[ "$(uname -s)" == Linux ]] || { echo "Linux required" >&2; exit 2; }
 ACTION="${1:---print}"
-ROOT="${BRIDGE_INSTALL_ROOT:-/home/agent-bridge}"
+ROOT="${BRIDGE_INSTALL_ROOT:-/opt/services/agent-bridge}"
 [[ "${ROOT}" == /* && "${ROOT}" != *$'\n'* ]] || { echo "BRIDGE_INSTALL_ROOT must be an absolute path without newlines" >&2; exit 2; }
 # Wrap systemd values to preserve spaces and literal unit specifiers.
 quote_unit() {
@@ -12,25 +12,25 @@ quote_unit() {
   value="${value//%/%%}"
   printf '"%s"' "${value}"
 }
-USER_NAME=bridge
+USER_NAME=agent-bridge
 BRIDGE_HOME="${BRIDGE_USER_HOME:-$(getent passwd "${USER_NAME}" 2>/dev/null | cut -d: -f6 || true)}"
-BRIDGE_HOME="${BRIDGE_HOME:-/home/agent-bridge}"
+BRIDGE_HOME="${BRIDGE_HOME:-/opt/state/services/agent-bridge}"
 ROOT_Q="$(quote_unit "${ROOT}")"
 HOME_Q="$(quote_unit "HOME=${BRIDGE_HOME}")"
-VOLTA_Q="$(quote_unit "VOLTA_HOME=/opt/global-tools/volta")"
+VOLTA_Q="$(quote_unit "VOLTA_HOME=/opt/tools/volta")"
 SERVICE=/etc/systemd/system/agent-bridge-github-events.service
 TIMER=/etc/systemd/system/agent-bridge-github-events.timer
-PATH_Q="$(quote_unit "PATH=/opt/global-tools/volta/bin:${BRIDGE_HOME}/.local/bin:/usr/local/bin:/usr/bin:/bin")"
+PATH_Q="$(quote_unit "PATH=/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin")"
 SCRIPT_Q="$(quote_unit "${ROOT}/scripts/linux/run-github-event-publisher.sh")"
 SERVICE_TEXT="[Unit]
 Description=Publish sanitized Agent Bridge GitHub event journal
-After=network-online.target
+After=network-online.target postgresql.service op-connect.service
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=bridge
-Group=bridge
+User=${USER_NAME}
+Group=${USER_NAME}
 WorkingDirectory=${ROOT_Q}
 Environment=${HOME_Q}
 Environment=${VOLTA_Q}
@@ -38,7 +38,12 @@ Environment=${PATH_Q}
 ExecStart=/usr/bin/bash ${SCRIPT_Q}
 UMask=0077
 NoNewPrivileges=true
-PrivateTmp=true"
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=yes
+ProtectSystem=strict
+RestrictNamespaces=true
+ReadWritePaths=/opt/state/services/agent-bridge"
 TIMER_TEXT="[Unit]
 Description=Run Agent Bridge GitHub event publisher every 15 minutes
 
@@ -56,7 +61,7 @@ case "${ACTION}" in
   --print) printf '%s\n\n%s\n' "${SERVICE_TEXT}" "${TIMER_TEXT}";;
   --install|--replace)
     (( EUID == 0 )) || { echo "Administrative privileges required" >&2; exit 1; }
-    verify_shared_volta_runtime "/opt/global-tools/volta" "${USER_NAME}"
+    verify_shared_volta_runtime "/opt/tools/volta" "${USER_NAME}"
     [[ -f "${ROOT}/scripts/publish-github-events.mjs" && -f "${ROOT}/scripts/linux/run-github-event-publisher.sh" ]] || {
       echo "Missing publisher checkout at ${ROOT}" >&2; exit 1;
     }

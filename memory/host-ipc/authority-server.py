@@ -119,7 +119,7 @@ def checked_manifest(m):
              root["root"].startswith("/var/lib/bridge-memory-sources/") and
              os.path.normpath(root["root"]) == root["root"] and
              HASH.fullmatch(root["headSha"]))
-    need(m["ledgerRoot"] == "/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state")
+    need(m["ledgerRoot"] == "/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state")
     jobs = m["jobs"]
     need(type(jobs) is list and 0 < len(jobs) <= 32)
     seen = set()
@@ -164,7 +164,7 @@ def peer_authorized(conn, manifest, main_pid_reader=current_main_pid):
     pid, uid, gid = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     bridge = manifest["bridge"]
     try:
-        expected = accounts.getpwnam("bridge")
+        expected = accounts.getpwnam("agent-bridge")
     except KeyError:
         raise Refused("authority denied") from None
     need(uid == expected.pw_uid and gid == expected.pw_gid)
@@ -205,7 +205,7 @@ def _worker(op, key, timeout, manifest_digest):
     source = checked[0]["sourceCheckouts"][job["trustedJob"]["scope"]["repositoryId"]]
     need(reviewed_checkout(source["root"], source["headSha"]))
     trusted_path(WORKER)
-    result = subprocess.run(["/usr/bin/node", WORKER, op, key, manifest_digest], cwd=CODE,
+    result = subprocess.run(["/opt/bin/node", WORKER, op, key, manifest_digest], cwd=CODE,
         env={"PATH": "/usr/bin:/bin", "HOME": ROOT, "LANG": "C.UTF-8"},
         capture_output=True, text=True, timeout=timeout, check=True)
     need(len(result.stdout) <= 12288)
@@ -322,7 +322,7 @@ def main():
              "GIT_CONFIG_GLOBAL":"/dev/null", "GIT_NO_REPLACE_OBJECTS":"1"},
         capture_output=True,text=True,timeout=3,check=True)
     need(version.stdout.strip() == checked["releaseSha"])
-    expected_group = accounts.getpwnam("bridge").pw_gid
+    expected_group = accounts.getpwnam("agent-bridge").pw_gid
     try:
         os.mkdir(SOCKET_DIR, mode=0o750)
     except FileExistsError:

@@ -1080,7 +1080,7 @@ agents:
       executionHost: ubuntu_agent_server
       binaryPath: /usr/local/bin/opencode
       commandTemplate: opencode run --model ollama/qwen3.5:9b-opencode --format json {{PROMPT}}
-      workspaceRoot: /home/bridge/worktrees/{{SESSION_ID}}
+      workspaceRoot: /var/lib/agent-bridge/worktrees/{{SESSION_ID}}
     linearBridge:
       workerHost: linear-qwen-local.invalid
       tunnelHost: qwen-local-agent.invalid

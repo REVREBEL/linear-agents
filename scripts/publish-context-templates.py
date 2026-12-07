@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the Git-reviewed context template set to /opt/agent-tools/templates/context.
+"""Publish the Git-reviewed context template set to /opt/config/agent-bridge/context.
 
 --validate reads Git sources only; --check is read-only; --apply explicitly
 installs an atomic directory snapshot. Never loads or changes native agent state.
@@ -18,18 +18,30 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = ROOT / "templates/context"
-TARGET = Path("/opt/agent-tools/templates/context")
+TARGET = Path("/opt/config/agent-bridge/context")
 MANIFEST = ".managed-context.json"
 SCHEMA_VERSION = 1
 TYPES = {".md", ".json", ".yaml", ".yml"}
 REQUIRED = {
-    "README.md", "README.template.md", "host-root.README.template.md",
+    "README.md", "README.template.md", "service.README.template.md", "host-root.README.template.md",
     "context-frontmatter.schema.json", "context-manifest.schema.json",
     "agent-profile.entry.schema.json",
     "agent-profile.v2.template.yaml", "bridge-runtime-registry.v2-entry.template.json",
     "profile-mapping.md", "host-roots/README.md",
     "host-roots/agents/README.md", "host-roots/agent-tools/README.md",
     "host-roots/global-tools/README.md",
+    "host-roots/bin/README.md",
+    "host-roots/tools/README.md",
+    "host-roots/services/README.md",
+    "host-roots/config/README.md",
+    "host-roots/state/README.md",
+    "host-roots/workspaces/README.md",
+    "host-roots/cache/README.md",
+    "host-roots/secrets/README.md",
+    "host-roots/docker/README.md",
+    "host-roots/backup/README.md",
+    "host-roots/scripts/README.md",
+
     "agent-registry.catalog.template.yaml",
     "agent-runtimes.staged.json",
     "research-promotion.review.template.json",

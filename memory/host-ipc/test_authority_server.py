@@ -30,10 +30,10 @@ def fixture():
         "bridge": {"pid": os.getpid(), "startTicks": "10000",
                    "unit": "agent-bridge.service", "entrypoint": ENTRYPOINT,
                    "releaseSha": "d" * 40},
-        "repositories": {"/home/bridge/agent-bridge": REPO},
+        "repositories": {"/opt/services/agent-bridge": REPO},
         "sourceCheckouts": {REPO: {"root": "/var/lib/bridge-memory-sources/linear-agents",
                                    "headSha": "c" * 40}},
-        "ledgerRoot": "/home/bridge/agent-bridge/linear-agent-bridge/linear-jobs/job-state",
+        "ledgerRoot": "/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state",
         "jobs": [{"jobKey": "qwen:delivery-id", "trustedJob": {
             "jobId": "pinned-job", "scope": {
               "tenantId": "workspace", "agentId": "qwen",
@@ -55,7 +55,7 @@ class ManifestTests(unittest.TestCase):
         for change in [
             lambda m: m.update(activation=False),
             lambda m: m.update(releaseSha="unknown"),
-            lambda m: m["bridge"].update(entrypoint="/home/bridge/main.mjs"),
+            lambda m: m["bridge"].update(entrypoint="/opt/services/agent-bridge/main.mjs"),
             lambda m: m["bridge"].update(startTicks="5\n"),
             lambda m: m["repositories"].update({"relative": REPO}),
             lambda m: m["repositories"].update({"/tmp/foreign": "bad repo"}),
@@ -86,13 +86,13 @@ class AuthorizationTests(unittest.TestCase):
             work_calls.append(args)
             return {"schemaVersion": 1, "trust": "untrusted-reference-only", "entries": []}
         request = {"op": "recall", "tenantId": "workspace", "agentId": "qwen",
-                   "repositoryRoot": "/home/bridge/agent-bridge", "issueId": ISSUE,
+                   "repositoryRoot": "/opt/services/agent-bridge", "issueId": ISSUE,
                    "jobKey": "qwen:delivery-id"}
         self.assertTrue(server.dispatch(request, self.config, worker=work,
                                          manifest_digest="a"*64)["ok"])
         self.assertEqual(work_calls, [("recall", "qwen:delivery-id", 8, "a"*64)])
         for k, v in [("tenantId", "other"), ("agentId", "other"),
-                     ("repositoryRoot", "/home/bridge/other"), ("issueId", "ABR-60"),
+                     ("repositoryRoot", "/opt/services/agent-bridge/other"), ("issueId", "ABR-60"),
                      ("jobKey", "other:delivery-id")]:
             with self.subTest(key=k):
                 with self.assertRaises(server.Refused):
@@ -106,7 +106,7 @@ class AuthorizationTests(unittest.TestCase):
         # The original intent has the old manifest digest from before restart.
         # The worker must get the current digest and still verify signed data.
         request = {"op": "recall", "tenantId": "workspace", "agentId": "qwen",
-                   "repositoryRoot": "/home/bridge/agent-bridge",
+                   "repositoryRoot": "/opt/services/agent-bridge",
                    "issueId": ISSUE, "jobKey": "qwen:delivery-id"}
         calls = []
         def verified_worker(*args):
@@ -132,7 +132,7 @@ class AuthorizationTests(unittest.TestCase):
                                     manifest_digest="b" * 64)
         for key, value in (("tenantId", "foreign"),
                            ("agentId", "chatgpt"),
-                           ("repositoryRoot", "/home/bridge/other"),
+                           ("repositoryRoot", "/opt/services/agent-bridge/other"),
                            ("issueId", "ABR-60"),
                            ("jobKey", "qwen:foreign-delivery")):
             with self.subTest(field=key), patch.object(server.intent, "read",
@@ -145,7 +145,7 @@ class AuthorizationTests(unittest.TestCase):
 
     def test_repo_mapping_independently_pinned(self):
         self.assertEqual(server.dispatch({"op": "repo",
-            "repositoryRoot": "/home/bridge/agent-bridge"}, self.config),
+            "repositoryRoot": "/opt/services/agent-bridge"}, self.config),
             {"ok": True, "repositoryId": REPO})
         with self.assertRaises(server.Refused):
             server.dispatch({"op": "repo", "repositoryRoot": "/tmp/foreign"}, self.config)

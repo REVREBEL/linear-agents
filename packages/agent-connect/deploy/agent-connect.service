@@ -1,22 +1,28 @@
 [Unit]
 Description=Agent-Connect local agent conversation router (Ubuntu)
-After=network-online.target
+After=network-online.target postgresql.service op-connect.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=bridge
-Group=bridge
+User=agent-bridge
+Group=agent-bridge
 WorkingDirectory=/opt/services/agent-connect
-Environment=CHAT_DIR=/opt/user-state/bridge/agent-connect
-Environment=HOME=/home/bridge
-Environment=PATH=/opt/global-tools/volta/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/usr/bin/node /opt/services/agent-connect/router/cli-router.mjs watch
+Environment=CHAT_DIR=/opt/state/services/agent-connect
+EnvironmentFile=/opt/secrets/agent-connect.env
+Environment=HOME=/opt/state/services/agent-bridge
+Environment=PATH=/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+ExecStart=/opt/bin/node /opt/services/agent-connect/router/cli-router.mjs watch
 Restart=on-failure
 RestartSec=5
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=yes
+RestrictNamespaces=true
+ReadWritePaths=/opt/state/services/agent-connect
 StandardOutput=journal
 StandardError=journal
 

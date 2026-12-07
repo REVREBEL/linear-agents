@@ -21,7 +21,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = Path("/opt/agent-tools/bin/agent-context")
+TARGET = Path("/opt/bin/agent-context")
 SOURCES = {
     "agent_context_cli.py": "scripts/agent_context_cli.py",
     "context_contract.py": "scripts/context_contract.py",

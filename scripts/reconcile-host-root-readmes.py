@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate, compare, or explicitly install the three reviewed /opt root READMEs.
+"""Validate, compare, or explicitly install the 14 reviewed /opt root READMEs.
 
 The installed files are documentation only. No agent execution, host settings,
 authentication, services or toolchain files are modified.
@@ -24,6 +24,18 @@ DOCS = {
     "agents": "host.agent-runtimes",
     "agent-tools": "host.agent-tools",
     "global-tools": "host.global-tools",
+    "bin": "host.bin",
+    "tools": "host.tools",
+    "services": "host.services",
+    "config": "host.config",
+    "state": "host.state",
+    "workspaces": "host.workspaces",
+    "cache": "host.cache",
+    "secrets": "host.secrets",
+    "docker": "host.docker",
+    "backup": "host.backup",
+    "scripts": "host.scripts",
+
 }
 
 
@@ -56,20 +68,28 @@ def reviewed_sources():
                 fail(f"Unknown or self-referential dependency in {source}: {dep}")
         locator = manifest["documents"].get(doc_id)
         expected_root = "host-" + folder
-        if locator != {"root": expected_root, "path": "README.md"}:
+        if (not isinstance(locator, dict) or locator.get("root") != expected_root
+                or locator.get("path") != "README.md" or
+                locator.get("source", f"templates/context/host-roots/{folder}/README.md") !=
+                f"templates/context/host-roots/{folder}/README.md"):
             fail(f"Host document alias mismatch: {doc_id}")
         sources[folder] = content.encode("utf-8")
     return sources
 
 
-def destinations(root):
+def destinations(root, *, allow_missing=False):
     if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         fail(f"Expected an existing real host parent directory: {root}")
     targets = {}
     for folder in DOCS:
         parent = root / folder
-        if parent.is_symlink() or not parent.is_dir():
-            fail(f"Expected a real existing host root: {parent}")
+        if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+            fail(f"Expected a real host root: {parent}")
+        if not parent.exists():
+            if allow_missing:
+                targets[folder] = parent / "README.md"
+                continue
+            fail(f"Required host root absent for installation: {parent}")
         target = parent / "README.md"
         if target.is_symlink() or (target.exists() and not target.is_file()):
             fail(f"Refusing non-regular or symlink README: {target}")
@@ -79,7 +99,7 @@ def destinations(root):
 
 def check_host(root, sources):
     different = 0
-    for folder, target in destinations(root).items():
+    for folder, target in destinations(root, allow_missing=True).items():
         expected = sources[folder]
         if not target.exists():
             print(f"MISSING: {target}")
@@ -141,7 +161,7 @@ def main():
     args = parser.parse_args()
     sources = reviewed_sources()
     if args.validate:
-        print("Validated three reviewed host-root README sources and context IDs")
+        print(f"Validated {len(sources)} reviewed host-root README sources and context IDs")
         return 0
     if args.check:
         return check_host(DEFAULT_HOST_ROOT, sources)

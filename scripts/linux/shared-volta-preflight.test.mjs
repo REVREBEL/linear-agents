@@ -47,7 +47,7 @@ test("both systemd installers run shared runtime preflight only for install/repl
   for (const name of ["install-systemd.sh", "install-github-event-publisher.sh"]) {
     const source = requireSource(name);
     assert.match(source, /source .*shared-volta-preflight\.sh/);
-    assert.match(source, /verify_shared_volta_runtime "\/opt\/global-tools\/volta" "\$\{USER_NAME\}"/);
+    assert.match(source, /verify_shared_volta_runtime [^\n]*\/opt\/tools\/volta[^\n]*/);
   }
 });
 

@@ -29,6 +29,7 @@ class ContextContractTests(unittest.TestCase):
             "templates/context/context-manifest.schema.json",
             "templates/context/context-frontmatter.schema.json",
             *HOST_SOURCE_DOCS.values(),
+            *(loc.get("source") for loc in BASE_MANIFEST["documents"].values() if loc.get("source")),
         }
         for locator in BASE_MANIFEST["documents"].values():
             if locator["root"] == "repo":
@@ -45,7 +46,7 @@ class ContextContractTests(unittest.TestCase):
     def test_canonical_contract_and_all_readmes(self):
         result = self.validate()
         self.assertEqual(result["manifest"]["contextVersion"], 1)
-        self.assertEqual(len(result["validatedDocumentIds"]), 13)
+        self.assertEqual(len(result["validatedDocumentIds"]), 24)
         self.assertIn("repo.jobs", result["validatedDocumentIds"])
         self.assertIn("host.agent-runtimes", result["validatedDocumentIds"])
 
@@ -60,7 +61,7 @@ class ContextContractTests(unittest.TestCase):
     def test_document_ids_are_unique_in_yaml(self):
         target = self.repo / ".agents/context.yaml"
         content = target.read_text()
-        line = next(row for row in content.splitlines(keepends=True) if row.startswith("  repo.jobs: "))
+        line = next(row for row in content.splitlines(keepends=True) if row.startswith("  repo.jobs:"))
         target.write_text(content.replace(line, line + line, 1))
         with self.assertRaisesRegex(ValueError, "Duplicate context YAML key: repo.jobs"):
             self.validate()
@@ -148,7 +149,7 @@ class ContextContractTests(unittest.TestCase):
             "darwin": "/Users/example/agents",
             "win32": "C:\\agent-tools\\agents",
         }
-        self.assertEqual(len(self.validate(changed)["validatedDocumentIds"]), 13)
+        self.assertEqual(len(self.validate(changed)["validatedDocumentIds"]), 24)
 
     def test_missing_required_repo_readme_fails(self):
         (self.repo / "jobs/README.md").unlink()
@@ -248,7 +249,7 @@ class ContextContractTests(unittest.TestCase):
 
     def test_optional_host_dirs_not_required_to_validate(self):
         self.assertFalse((self.repo / "opt").exists())
-        self.assertEqual(len(self.validate()["validatedDocumentIds"]), 13)
+        self.assertEqual(len(self.validate()["validatedDocumentIds"]), 24)
 
 
 if __name__ == "__main__":

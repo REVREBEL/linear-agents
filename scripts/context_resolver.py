@@ -19,6 +19,48 @@ from context_contract import (
 )
 
 
+
+# V2 progressive disclosure: preserve original full content when no depth is set.
+# Depth 0: ownership; depth 1: ownership + contracts; depth 2: full README.
+TIER_SECTIONS = ("Owns", "Does not own", "Structure and dependencies",
+                 "Runtime contract", "Verification", "Update policy")
+DEPTH_SECTION_COUNTS = (2, 4, 6)
+
+
+def apply_depth_slice(content, depth):
+    """Return source-preserving, section-bounded Markdown; never rewrite frontmatter."""
+    if depth is None or depth == 2:
+        return content
+    if not isinstance(depth, int) or isinstance(depth, bool) or depth not in (0, 1, 2):
+        raise ValueError("Context depth must be 0, 1 or 2")
+    lines = content.splitlines(keepends=True)
+    heads = [i for i, line in enumerate(lines) if line.startswith("## ")]
+    keep = DEPTH_SECTION_COUNTS[depth]
+    if len(heads) <= keep:
+        return content
+    return "".join(lines[:heads[keep]]).rstrip() + "\n"
+
+
+def resolve_depth_for_doc(doc_id, reasons, *, depth=None, parent_depth=None,
+                          other_depth=None, depth_by_type=None):
+    """Specific host/repo preference overrides inclusion-role and default depth."""
+    for item in (depth, parent_depth, other_depth):
+        if item is not None and (type(item) is not int or item not in (0, 1, 2)):
+            raise ValueError("Context depth must be 0, 1 or 2")
+    overrides = depth_by_type or {}
+    if not isinstance(overrides, dict):
+        raise ValueError("depth-by-type must be a mapping")
+    for key, val in overrides.items():
+        if key not in ("repo", "host") or type(val) is not int or val not in (0, 1, 2):
+            raise ValueError("depth-by-type only accepts repo=0..2 or host=0..2")
+    kind = "host" if doc_id.startswith("host.") else "repo"
+    if kind in overrides:
+        return overrides[kind]
+    is_direct = any(not reason.startswith("required by:") for reason in reasons)
+    chosen = parent_depth if is_direct else other_depth
+    return depth if chosen is None else chosen
+
+
 def git(repo_root, *args):
     return subprocess.run(
         ["git", "-C", str(repo_root), *args],
@@ -245,7 +287,8 @@ def _source_entry(repo_root, manifest, root_paths, doc_id, metadata, head, reaso
 
 
 def resolve_context(repo_root, *, topic=None, path=None, files_changed=False,
-                    explain=False, allow_partial=False, platform=None, environ=None):
+                    explain=False, allow_partial=False, platform=None, environ=None,
+                    depth=None, parent_depth=None, other_depth=None, depth_by_type=None):
     """Resolve complete documents; partial output requires explicit opt-in."""
     base = Path(repo_root).resolve()
     contract = validate_context_contract(base)
@@ -282,6 +325,11 @@ def resolve_context(repo_root, *, topic=None, path=None, files_changed=False,
                 "error": str(exc),
             })
             continue
+        requested_depth = resolve_depth_for_doc(doc_id, reasons[doc_id], depth=depth,
+            parent_depth=parent_depth, other_depth=other_depth, depth_by_type=depth_by_type)
+        if requested_depth is not None and not explain:
+            entry["content"] = apply_depth_slice(entry["content"], requested_depth)
+            entry["depth"] = requested_depth
         documents.append(entry)
     return {
         "contextVersion": manifest["contextVersion"],

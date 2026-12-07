@@ -272,6 +272,8 @@ class CrossRootAcceptanceTests(unittest.TestCase):
                 if locator["root"] == "repo"
             ),
             *resolver.HOST_SOURCE_DOCS.values(),
+            *(locator["source"] for locator in manifest["documents"].values()
+              if locator.get("source")),
         }
         for source in source_files:
             target = repo / source
@@ -289,7 +291,7 @@ class CrossRootAcceptanceTests(unittest.TestCase):
         repo = self.make_git_fixture()
         path = repo / ".agents/context.yaml"
         content = path.read_text(encoding="utf-8")
-        key = "  repo.agents: {root: repo, path: agents/README.md}\n"
+        key = "  repo.agents:\n    root: repo\n    path: agents/README.md\n"
         self.assertIn(key, content)
         path.write_text(content.replace(key, key + key, 1), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Duplicate context YAML key"):

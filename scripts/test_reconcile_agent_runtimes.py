@@ -25,7 +25,7 @@ class HostRuntimeInventoryTests(unittest.TestCase):
 
     def test_git_source_stays_disabled_and_uses_actual_tool_roots(self):
         reconcile.validate(self.source)
-        self.assertEqual(self.source["defaultNodeHome"], "/opt/global-tools/volta")
+        self.assertEqual(self.source["defaultNodeHome"], "/opt/tools/volta")
         self.assertEqual(set(self.source["agents"]), reconcile.HARNESS_NAMES)
         self.assertEqual(self.source["agents"]["codex"]["kind"], "volta")
         self.assertTrue(all(not item["enabledForDispatch"] for item in self.source["agents"].values()))

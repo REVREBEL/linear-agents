@@ -19,11 +19,11 @@ done
   echo 'sealed index permissions are not constrained' >&2; exit 1;
 }
 if [[ "$mode" == "--apply" ]]; then
-  setfacl -m u:bridge:r-- -- "$INDEX"
+  setfacl -m u:agent-bridge:r-- -- "$INDEX"
 fi
-runuser -u bridge -- env -i HOME=/home/bridge PATH=/usr/bin:/bin GIT_OPTIONAL_LOCKS=0 \
+runuser -u agent-bridge -- env -i HOME=/opt/state/services/agent-bridge PATH=/usr/bin:/bin GIT_OPTIONAL_LOCKS=0 \
   /usr/bin/git -c safe.directory="$ROOT" -C "$ROOT" rev-parse --verify HEAD >/dev/null
-runuser -u bridge -- env -i HOME=/home/bridge PATH=/usr/bin:/bin GIT_OPTIONAL_LOCKS=0 \
+runuser -u agent-bridge -- env -i HOME=/opt/state/services/agent-bridge PATH=/usr/bin:/bin GIT_OPTIONAL_LOCKS=0 \
   /usr/bin/git -c safe.directory="$ROOT" -C "$ROOT" status --porcelain --untracked-files=no |
   { read -r result && { echo 'sealed release is dirty' >&2; exit 1; } || true; }
 echo 'M5_SEALED_GIT_ACCESS=PASS'

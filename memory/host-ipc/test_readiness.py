@@ -22,7 +22,8 @@ class Tests(unittest.TestCase):
         with patch.object(checks, "protected_dir", return_value=True), \
              patch.object(checks, "protected_file", return_value=True), \
              patch.object(checks, "cluster_state", return_value=True), \
-             patch.object(checks, "systemd_unit_exists", return_value=True):
+             patch.object(checks, "systemd_unit_exists", return_value=True), \
+             patch.object(checks, "accepted_canary", return_value=False):
             result = checks.audit(run=subprocess_stub)
         self.assertFalse(result["m14Ready"])
         self.assertIn("controlledLiveCanary", result["missing"])
@@ -73,7 +74,7 @@ class StrictGateTests(unittest.TestCase):
 
     def test_stopped_or_unreviewed_service_unit_denied(self):
         import types
-        def unit_stub(state="active",group="bridge",dropin="",execstart=None):
+        def unit_stub(state="active",group="agent-bridge",dropin="",execstart=None):
             values={
               "FragmentPath":"/etc/systemd/system/verified-memory-authority.service",
               "DropInPaths":dropin,"User":"root","Group":group,
@@ -154,7 +155,7 @@ class ActiveAuthorityCapabilitiesTests(unittest.TestCase):
     def test_installed_unit_rejected_when_running_process_lacks_capability(self):
         import types
         values={"FragmentPath":"/etc/systemd/system/verified-memory-authority.service",
-            "DropInPaths":"","User":"root","Group":"bridge",
+            "DropInPaths":"","User":"root","Group":"agent-bridge",
             "NoNewPrivileges":"yes","ProtectSystem":"strict",
             "ProtectHome":"read-only","PrivateTmp":"yes",
             "ActiveState":"active","MainPID":"123",

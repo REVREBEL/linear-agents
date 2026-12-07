@@ -210,7 +210,7 @@ if(mode==="--resume"){
   // native restricted PostgreSQL reader; no in-process approval cache.
   const freshOutput=execFileSync(process.execPath,[
     new URL("./memu-m13-recall-child.mjs",import.meta.url).pathname,socketRoot,root],{
-    encoding:"utf8",timeout:12000,env:{PATH:"/usr/bin:/bin",HOME:"/home/bridge"}});
+    encoding:"utf8",timeout:12000,env:{PATH:"/usr/bin:/bin",HOME:"/opt/state/services/agent-bridge"}});
   assert.deepEqual(JSON.parse(freshOutput.trim()),{
     freshProcess:true,signedSource:true,nativePostgres:true,scoped:true});
   assert.equal((await lifecycle.promote({issueId:base.issueId,jobId:m13Job.jobId})).status,"already-confirmed");
