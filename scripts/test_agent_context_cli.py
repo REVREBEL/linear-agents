@@ -35,7 +35,7 @@ class ContextCliTests(unittest.TestCase):
             cwd=tempfile.gettempdir(), capture_output=True, text=True,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn("13 source-backed README contracts", proc.stdout)
+        self.assertIn("24 source-backed README contracts", proc.stdout)
 
     def test_find_from_nested_working_directory(self):
         self.assertEqual(

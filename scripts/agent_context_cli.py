@@ -73,6 +73,14 @@ def build_parser():
         "--allow-partial", action="store_true",
         help="explicitly report and omit only missing optional host READMEs",
     )
+    parser.add_argument("--depth", type=int, choices=(0, 1, 2), default=None,
+                        help="progressive disclosure: 0 ownership, 1 contracts, 2 full")
+    parser.add_argument("--parent-depth", type=int, choices=(0, 1, 2), default=None,
+                        help="depth for directly selected documents")
+    parser.add_argument("--other-depth", type=int, choices=(0, 1, 2), default=None,
+                        help="depth for required dependency documents")
+    parser.add_argument("--depth-by-type", metavar="repo=N,host=N", default=None,
+                        help="per-type depth overrides, e.g. repo=2,host=0")
     parser.add_argument(
         "--format", choices=("markdown", "json"), default="markdown",
         help="render complete README text as Markdown or JSON (default: markdown)",
@@ -91,7 +99,9 @@ def main(argv=None):
         root = find_repo_root(args.repo_root)
         if args.command == "validate":
             if (args.topic is not None or args.path is not None
-                    or args.files_changed or args.allow_partial):
+                    or args.files_changed or args.allow_partial or args.depth is not None
+                    or args.parent_depth is not None or args.other_depth is not None
+                    or args.depth_by_type is not None):
                 raise ValueError("validate does not accept document selection or partial options")
             result = validate_context_contract(root)
             print(
@@ -100,10 +110,21 @@ def main(argv=None):
                 f"under {root}"
             )
             return 0
+        type_depths = {}
+        if args.depth_by_type:
+            for chunk in args.depth_by_type.split(","):
+                if "=" not in chunk:
+                    raise ValueError("Expected --depth-by-type repo=N,host=N")
+                kind, level = chunk.split("=", 1)
+                if kind not in ("repo", "host") or level not in ("0", "1", "2") or kind in type_depths:
+                    raise ValueError("Invalid or duplicate --depth-by-type override")
+                type_depths[kind] = int(level)
         bundle = resolve_context(
             root, topic=args.topic, path=args.path, files_changed=args.files_changed,
             explain=(args.command == "explain"),
-            allow_partial=args.allow_partial,
+            allow_partial=args.allow_partial, depth=args.depth,
+            parent_depth=args.parent_depth, other_depth=args.other_depth,
+            depth_by_type=type_depths,
         )
         sys.stdout.write(render_context(
             bundle, output_format=args.format, explain=(args.command == "explain")
