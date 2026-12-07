@@ -54,9 +54,13 @@ cluster's `postgres` user, and will refuse to start if the test port is busy.
 ## Verified server configuration (November 18, 2026)
 
 The Ubuntu host has **PostgreSQL 18/main online at port 5433**, with pgvector
-0.8.1 enabled in `agent_memory`. The installed memU CLI is 0.10.0 in
-`/opt/agents/memu/.venv`, configured through bridge-owned mode-0600
-`/home/bridge/.memu/config.env`. It uses local Unix peer authentication,
+0.8.1 enabled in `agent_memory`. The memU CLI version verified at that time was 0.10.0.
+The ABR-119 deployment target is `/opt/services/memu/.venv/bin/memu`.
+Provision references in `/opt/config/memu/secrets.env.template` and resolve
+them with `op run` in the approved operator boundary. The protected
+`/opt/secrets/memu.env` holds the Connect bootstrap credentials, not an
+application config file. Do not grant the shared memU identity direct
+scoped writer access. It uses local Unix peer authentication,
 `memu` schema, and Ollama `nomic-embed-text` (768 dimensions). A real memU
 commit/retrieve canary passed; the bridge adapter's retrieval output was also
 verified against the live database. PostgreSQL and Ollama are enabled at boot.

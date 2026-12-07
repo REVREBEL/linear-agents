@@ -17,14 +17,17 @@ does not expose a general shell or listen on an unauthenticated TCP port.
 
 ## Ubuntu configuration
 
-Use `CHAT_DIR=/opt/user-state/bridge/agent-connect` and a mode 0600 `env`
-file at that directory. Configure:
+Deployment target (ABR-119): immutable code at `/opt/services/agent-connect`
+and durable routes at `CHAT_DIR=/opt/state/services/agent-connect`.
+Use an operator-controlled reference template and 1Password Connect via
+`op run`; keep the bootstrap token in the protected service environment,
+not in the route state directory. Configure:
 
 - `CHATGPT_TRANSPORT=ssh`
 - `AGENT_CONNECT_SSH_HOST=macos`
 - `AGENT_CONNECT_REMOTE_NODE=/usr/local/bin/node`
 - `AGENT_CONNECT_REMOTE_ENTRY=/Users/garystringham/.local/share/agent-connect/transport/ssh-receiver.mjs`
-- `OPENCODE_BIN=/usr/local/bin/opencode`
+- `OPENCODE_BIN=/opt/bin/opencode`
 - `OC_SERVER_URL=http://127.0.0.1:4097`
 - `CH_SERVER_URL=http://127.0.0.1:4097`
 

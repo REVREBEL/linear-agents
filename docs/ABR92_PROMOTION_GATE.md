@@ -4,7 +4,7 @@ This module implements **verification only**, not memory evolution or commit. It
 
 ## Verified installed interface
 
-On the Ubuntu Bridge host, `/opt/agents/memu/.venv/bin/memu --help` exposes only `retrieve`, `search`, `list-files` and `commit`. Its `commit` input is a JSON payload containing `recall_files` and `resource`, not a canonical session. The Python package additionally contains a **separate host adapter** `memu.hosts.host_cli` with `prepare`/`commit` and bridging pipeline, but that adapter's session sources, host working state, executor files and trust contract are not equivalent to the core `memu` binary. In particular the original `scripts/memu-promote.mjs` command `memu memorize prepare` is unsupported here. Do not use a guessed command or model-produced SQL.
+The verified Ubuntu memU 0.10 CLI (migration target: `/opt/services/memu/.venv/bin/memu --help`) exposes only `retrieve`, `search`, `list-files` and `commit`. Its `commit` input is a JSON payload containing `recall_files` and `resource`, not a canonical session. The Python package additionally contains a **separate host adapter** `memu.hosts.host_cli` with `prepare`/`commit` and bridging pipeline, but that adapter's session sources, host working state, executor files and trust contract are not equivalent to the core `memu` binary. In particular the original `scripts/memu-promote.mjs` command `memu memorize prepare` is unsupported here. Do not use a guessed command or model-produced SQL.
 
 ## Authority contract
 
