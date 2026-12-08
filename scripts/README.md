@@ -4,6 +4,9 @@ This directory contains **versioned project commands and their tests**. It is no
 
 ## ABR-119 — sealed install and read-only readiness contracts
 
+`recover-managed-submission.mjs` verifies the dedicated `agent-bridge` service identity before any offline recovery is allowed.
+
+
 The Linux systemd installer now validates the actual
 `/opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh`
 entrypoint and dedicated `agent-bridge` identity. P5 deployment readiness
