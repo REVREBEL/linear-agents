@@ -192,3 +192,28 @@ test("uncertain first response retains admission proof until reconciliation",asy
    assert.equal(await fs.readFile(file,"utf8"),"original");
  }finally{await fs.rm(root,{recursive:true,force:true})}
 });
+
+test("completed local inbox cleanup is idempotent after a retained job replay",async()=>{
+ const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),"abr118-cleared-"));
+ const inbox=path.join(dir,".linear-agent","projects","project","inbox");
+ const file=path.join(inbox,"previously-cleared.json");
+ try{
+  await fs.mkdir(inbox,{recursive:true});
+  await fs.writeFile(file,"original");
+  await fs.chmod(inbox,0o500);
+  const issueId="dcedfdda-3793-4c5f-aa63-703897e9618b";
+  const req=Readable.from([Buffer.from(JSON.stringify({issueId}))]);
+  req.method="POST";req.headers={authorization:"Bearer bridge-key"};
+  const res={writeHead(code){this.code=code},end(body){this.body=JSON.parse(body)}};
+  const route=createIssueCompletionRoute({
+   sharedSecret:"bridge-key",jobStore:{
+    async findByIssueId(){return [{key:"mock:cleared",state:"awaiting_external",taskFile:file,inboxClearedAt:"2026-12-08T00:00:00Z"}]},
+    async transition(){throw Error("already-cleared task must not transition")}
+   },cleanupMacTrae:async()=>{},onIssueCompletionHint:async()=>({status:"denied"})
+  });
+  await route(req,res,{url:new URL("http://localhost/issue-completed")});
+  assert.equal(res.code,200);assert.equal(res.body.cleaned,0);
+  assert.equal(await fs.readFile(file,"utf8"),"original");
+ }finally{await fs.chmod(inbox,0o700);await fs.rm(dir,{recursive:true,force:true})}
+});
