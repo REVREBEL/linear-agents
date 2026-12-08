@@ -1,6 +1,6 @@
 # Ubuntu Agent Bridge service identity (ABR-119)
 
-The production `agent-bridge.service` runs the Node worker as the locked **agent-bridge** Unix identity (UID 975 on the current host). The short-lived 1Password bootstrap resolver is separate: it must drop credentials and privileges **before** executing the worker. Verify the worker identity through the listener PID and `/proc/PID/status`, not the root-owned systemd resolver supervisor.
+The production `agent-bridge.service` runs the Node worker as the locked **agent-bridge** Unix identity (UID 975 on the current host). The short-lived root 1Password bootstrap resolver is separate: it must drop credentials and privileges **before** executing the worker. The unit uses `Type=notify` to register the non-root listener as systemd MainPID, with the worker `NoNewPrivs=1`. Agents cannot inherit the 1Password token or the readiness socket. Verify the worker identity through the listener PID and `/proc/PID/status`, not the root-owned systemd resolver supervisor.
 
 ## Canonical directories
 
