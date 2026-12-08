@@ -135,7 +135,7 @@ class HostRootReadmeTests(unittest.TestCase):
         legacy = []
         for folder in ("agents", "agent-tools"):
             directory = self.root / folder
-            directory.mkdir()
+            directory.mkdir(mode=0o700)
             item = directory / "README.md"
             item.write_bytes(self.sources[folder])
             item.chmod(0o640)
@@ -154,6 +154,7 @@ class HostRootReadmeTests(unittest.TestCase):
         for folder, item in zip(("agents", "agent-tools"), legacy):
             self.assertEqual(item.read_bytes(), self.sources[folder])
             self.assertEqual(item.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(item.parent.stat().st_mode & 0o777, 0o700)
         self.assertFalse((self.root / "tools/agents/README.md").exists())
 
     def test_does_not_touch_neighboring_runtime_files(self):
