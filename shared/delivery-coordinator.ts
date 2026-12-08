@@ -1,5 +1,5 @@
 // Durable per-organization webhook acceptance and replay state.
-// This helper is shared by all five Workers; the hosting Worker owns the
+// This helper is shared by all agent Workers; the hosting Worker owns the
 // Durable Object class, its env, and the verified webhook dispatcher.
 type StoredRequest = {
   url: string;
@@ -7,12 +7,40 @@ type StoredRequest = {
   headers: Record<string, string>;
   attempts: number;
   nextAttemptAt: number;
+  createdAt?: number;
 };
 type StorageLike = DurableObjectStorage;
 
 const PREFIX = "pending:";
 const ACCEPTED = "accepted:";
-const RETRY_MAX_MS = 2 * 60 * 60 * 1000;
+const DEAD = "dead:";
+const MAX_ATTEMPTS = 5;
+const MAX_AGE_MS = 30 * 60_000;
+const BATCH_SIZE = 30;
+const CIRCUIT_MS = 60_000;
+const CIRCUIT = "delivery:circuit-until";
+function active(mode: string): boolean { return mode === "active"; }
+function expiresAt(item: StoredRequest): number {
+  // Legacy records have no reliable creation time: signed timestamp is authoritative.
+  try {
+    const timestamp = item.createdAt ?? JSON.parse(item.body).webhookTimestamp;
+    return Number.isSafeInteger(timestamp) ? timestamp + MAX_AGE_MS : 0;
+  } catch { return 0; }
+}
+async function archive(storage: StorageLike, key: string, item: StoredRequest, reason: string): Promise<void> {
+  await storage.put(DEAD + key, { ...item, reason, archivedAt: Date.now() });
+  await storage.delete(PREFIX + key);
+}
+async function pendingRecords(storage: StorageLike): Promise<[string, StoredRequest][]> {
+  const result: [string, StoredRequest][] = [];
+  let startAfter: string | undefined;
+  for (;;) {
+    const page = await storage.list<StoredRequest>({ prefix: PREFIX, limit: 100, ...(startAfter ? { startAfter } : {}) });
+    result.push(...page);
+    if (page.size < 100) return result;
+    startAfter = [...page.keys()].at(-1);
+  }
+}
 export const WEBHOOK_FRESHNESS_WINDOW_MS = 60_000;
 
 export function validateWebhookFreshness(payload: Record<string, unknown>, header: string | null, now = Date.now()): boolean {
@@ -38,73 +66,95 @@ function serializedRequest(request: Request, body: string, attempts: number): St
     const value = request.headers.get(name);
     if (value) headers[name] = value;
   }
-  return { url: request.url, body, headers, attempts, nextAttemptAt: Date.now() };
+  return { url: request.url, body, headers, attempts, createdAt: Date.now(), nextAttemptAt: Date.now() };
 }
 function rehydrate(item: StoredRequest): Request {
   return new Request(item.url, { method: "POST", headers: item.headers, body: item.body });
 }
 
 async function scheduleNext(storage: StorageLike): Promise<void> {
-  const pending = await storage.list<StoredRequest>({ prefix: PREFIX });
-  if (!pending.size) return;
-  const next = Math.min(...Array.from(pending.values(), entry => entry.nextAttemptAt));
-  const existing = await storage.getAlarm();
-  if (existing === null || existing > next) await storage.setAlarm(Math.max(Date.now() + 1000, next));
+  const pending = await pendingRecords(storage);
+  if (!pending.length) { await storage.deleteAlarm(); return; }
+  const circuit = await storage.get<number>(CIRCUIT) ?? 0;
+  const next = Math.min(...pending.map(([, item]) => Math.min(expiresAt(item), Math.max(item.nextAttemptAt, circuit))));
+  await storage.setAlarm(Math.max(Date.now() + 1000, next));
 }
 
 async function attempt(
-  storage: StorageLike,
-  key: string,
-  item: StoredRequest,
+  storage: StorageLike, key: string, item: StoredRequest,
   dispatch: (request: Request) => Promise<Response>,
 ): Promise<Response> {
-  try {
-    const response = await dispatch(rehydrate(item));
-    if (response.ok) {
-      // Successful bridge acceptance is committed atomically in this DO.
-      await storage.put(ACCEPTED + key, Date.now());
-      await storage.delete(PREFIX + key);
-      return response;
-    }
-    await postpone(storage, key, item);
-    return response;
-  } catch (error) {
-    console.error("Durable delivery attempt failed", { key, error: String(error) });
-    await postpone(storage, key, item);
-    return Response.json({ ok: false, accepted: false, error: "delivery_retry_scheduled" }, { status: 503 });
+  if (item.attempts >= MAX_ATTEMPTS || expiresAt(item) <= Date.now()) {
+    await archive(storage, key, item, "expired_or_exhausted");
+    return Response.json({ ok: false, error: "delivery_expired" }, { status: 410 });
   }
-}
-async function postpone(storage: StorageLike, key: string, item: StoredRequest): Promise<void> {
+  let response: Response;
+  try { response = await dispatch(rehydrate(item)); }
+  catch (error) {
+    console.error("Durable delivery attempt failed", { key, error: String(error) });
+    response = Response.json({ ok: false, error: "delivery_retry_scheduled" }, { status: 503 });
+  }
+  if (response.ok) {
+    await storage.put(ACCEPTED + key, Date.now());
+    await storage.delete(PREFIX + key);
+    await storage.delete(CIRCUIT);
+    return response;
+  }
   const attempts = item.attempts + 1;
-  const delay = Math.min(RETRY_MAX_MS, 60_000 * 2 ** Math.min(attempts - 1, 7));
-  await storage.put(PREFIX + key, { ...item, attempts, nextAttemptAt: Date.now() + delay });
-  await scheduleNext(storage);
+  const retryable = response.status >= 500 || [408, 409, 425, 429].includes(response.status);
+  if (!retryable || attempts >= MAX_ATTEMPTS || expiresAt(item) <= Date.now()) {
+    await archive(storage, key, { ...item, attempts }, retryable ? "retry_exhausted" : "permanent_http_" + response.status);
+  } else {
+    await storage.put(PREFIX + key, { ...item, attempts, nextAttemptAt: Date.now() + 60_000 * 2 ** (attempts - 1) });
+    if (response.status >= 500) await storage.put(CIRCUIT, Date.now() + CIRCUIT_MS);
+  }
+  return response;
 }
 
 export async function coordinateWebhook(
-  storage: StorageLike,
-  request: Request,
-  dispatch: (request: Request) => Promise<Response>,
+  storage: StorageLike, request: Request,
+  dispatch: (request: Request) => Promise<Response>, mode = "paused",
 ): Promise<Response> {
+  if (!active(mode)) {
+    await storage.deleteAlarm();
+    return Response.json({ ok: false, error: "delivery_" + (mode === "disabled" ? "disabled" : "paused") }, { status: 503 });
+  }
   const key = await deliveryKey(request);
   if (await storage.get(ACCEPTED + key)) return Response.json({ ok: true, duplicate: true });
+  if (await storage.get(DEAD + key)) return Response.json({ ok: false, error: "delivery_archived" }, { status: 410 });
   const old = await storage.get<StoredRequest>(PREFIX + key);
   const item = old || serializedRequest(request, await request.clone().text(), 0);
-  if (!old) {
-    // Persist the signed payload *before* any external OAuth or bridge operation.
-    await storage.put(PREFIX + key, item);
+  if (!old) await storage.put(PREFIX + key, item);
+  const circuit = await storage.get<number>(CIRCUIT) ?? 0;
+  if (Math.max(item.nextAttemptAt, circuit) > Date.now()) {
+    await scheduleNext(storage);
+    return Response.json({ ok: false, error: "delivery_retry_scheduled" }, { status: 503 });
   }
-  return attempt(storage, key, item, dispatch);
+  // Persist an alarm before external operations for crash recovery.
+  await scheduleNext(storage);
+  const response = await attempt(storage, key, item, dispatch);
+  await scheduleNext(storage);
+  return response;
 }
 
 export async function retryPendingWebhooks(
-  storage: StorageLike,
-  dispatch: (request: Request) => Promise<Response>,
+  storage: StorageLike, dispatch: (request: Request) => Promise<Response>, mode = "paused",
 ): Promise<void> {
-  const items = await storage.list<StoredRequest>({ prefix: PREFIX, limit: 30 });
+  if (!active(mode)) { await storage.deleteAlarm(); return; }
   const now = Date.now();
+  const items = (await pendingRecords(storage)).sort((a, b) =>
+    Math.min(a[1].nextAttemptAt, expiresAt(a[1])) - Math.min(b[1].nextAttemptAt, expiresAt(b[1])));
+  let processed = 0;
   for (const [fullKey, item] of items) {
-    if (item.nextAttemptAt <= now) await attempt(storage, fullKey.slice(PREFIX.length), item, dispatch);
+    if (processed >= BATCH_SIZE) break;
+    const key = fullKey.slice(PREFIX.length);
+    if (expiresAt(item) <= now || item.attempts >= MAX_ATTEMPTS) {
+      await archive(storage, key, item, "expired_or_exhausted");
+      processed++;
+    } else if (item.nextAttemptAt <= now && (await storage.get<number>(CIRCUIT) ?? 0) <= Date.now()) {
+      await attempt(storage, key, item, dispatch);
+      processed++;
+    }
   }
   await scheduleNext(storage);
 }

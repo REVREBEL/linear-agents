@@ -54,3 +54,7 @@ npm run deploy -- gemma
 6. Before any code-writing scope or ABR-28 assignment, explicitly approve tools, repository mapping, secrets handling, job recovery and sandbox enforcement.
 
 [Linear agent documentation](https://linear.app/developers/agents) | [OAuth application manifests](https://linear.app/developers/oauth-app-manifests) | [ABR-29](https://linear.app/revrebel/issue/ABR-29)
+
+## Delivery maintenance
+
+Set Worker DELIVERY_MODE to active to enable dispatch; paused (default) and disabled return 503 without scheduling retries and cancel alarms on invocation. Pending records remain intact until reactivation via a new authenticated webhook. Active processing archives expired or exhausted records under dead: after at most five attempts or 30 minutes, respects a one-minute circuit cooldown after upstream 5xx, and selects due records across all pages. Archived payloads are retained for operator review, not automatically replayed.

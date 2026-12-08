@@ -17,3 +17,7 @@ npm run test:reliability
 ```
 
 Physical paths are resolved through `agents/registry.json`. Generate short-lived Wrangler configuration through the existing environment scripts; do not commit secrets, KV IDs, access tokens or `wrangler.local.*` files. Deployments, OAuth changes, and Ubuntu service restarts require separate approval.
+
+## Delivery maintenance
+
+Set Worker DELIVERY_MODE to active to enable dispatch; paused (default) and disabled return 503 without scheduling retries and cancel alarms on invocation. Pending records remain intact until reactivation via a new authenticated webhook. Active processing archives expired or exhausted records under dead: after at most five attempts or 30 minutes, respects a one-minute circuit cooldown after upstream 5xx, and selects due records across all pages. Archived payloads are retained for operator review, not automatically replayed.
