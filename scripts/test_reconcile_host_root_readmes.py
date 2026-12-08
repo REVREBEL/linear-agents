@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -24,10 +25,13 @@ class HostRootReadmeTests(unittest.TestCase):
         self.sources = reconcile.reviewed_sources()
 
     def test_canonical_nested_destinations_never_recreate_retired_roots(self):
-        expected = {"agents", "agent-tools", "global-tools", "docker", "scripts"}
-        for name in expected:
-            self.assertNotEqual(reconcile.CANONICAL_FOLDERS[name], name)
+        mapping = {"agents": "tools/agents", "agent-tools": "tools/agent-tools",
+                   "global-tools": "tools/global-tools", "docker": "config/docker-reference",
+                   "scripts": "tools/scripts"}
+        self.assertEqual(reconcile.CANONICAL_FOLDERS, mapping)
+        expected = set(mapping)
         targets = reconcile.destinations(self.root)
+        self.assertEqual(reconcile.install_host(self.root, self.sources), 0)
         for name, target in targets.items():
             self.assertEqual(target, self.root /
                 reconcile.CANONICAL_FOLDERS.get(name, name) / "README.md")
@@ -47,7 +51,7 @@ class HostRootReadmeTests(unittest.TestCase):
         self.assertEqual(reconcile.check_host(self.root, self.sources), 0)
         self.assertEqual(reconcile.install_host(self.root, self.sources), 0)
         for folder in reconcile.DOCS:
-            self.assertEqual(list((self.root / folder).glob("README.md.backup-*")), [])
+            self.assertEqual(list((self.root / reconcile.CANONICAL_FOLDERS.get(folder, folder)).glob("README.md.backup-*")), [])
 
     def test_preserve_backup_mode_on_managed_drift(self):
         reconcile.install_host(self.root, self.sources)
@@ -78,6 +82,53 @@ class HostRootReadmeTests(unittest.TestCase):
         (self.root / reconcile.CANONICAL_FOLDERS["agents"]).symlink_to(self.root / reconcile.CANONICAL_FOLDERS["global-tools"], target_is_directory=True)
         with self.assertRaisesRegex(ValueError, "real host root"):
             reconcile.install_host(self.root, self.sources)
+
+    def test_refuses_intermediate_symlink_without_any_writes(self):
+        tools = self.root / "tools"
+        moved = self.root / "actual-tools"
+        tools.rename(moved)
+        tools.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink ancestors"):
+            reconcile.install_host(self.root, self.sources)
+        self.assertFalse((moved / "agents" / "README.md").exists())
+        self.assertFalse((moved / "agent-tools" / "README.md").exists())
+
+    def test_legacy_managed_copy_is_backed_up_and_retired(self):
+        oldroot = self.root / "agents"
+        oldroot.mkdir()
+        legacy = oldroot / "README.md"
+        legacy.write_bytes(self.sources["agents"])
+        self.assertEqual(reconcile.check_host(self.root, self.sources), 1)
+        self.assertEqual(reconcile.install_host(self.root, self.sources), 0)
+        self.assertFalse(legacy.exists())
+        self.assertTrue(any((self.root / "backup" / "host-readmes-retired").glob(
+            "agents.README.*.md")))
+        self.assertEqual(reconcile.check_host(self.root, self.sources), 0)
+
+    def test_unmanaged_legacy_copy_refused_before_writes(self):
+        legacy = self.root / "agents"
+        legacy.mkdir()
+        (legacy / "README.md").write_text("# Local owner document")
+        with self.assertRaisesRegex(ValueError, "unmanaged legacy"):
+            reconcile.install_host(self.root, self.sources)
+        self.assertFalse((self.root / "tools" / "agents" / "README.md").exists())
+
+    def test_replacement_failure_restores_prior_canonical_files(self):
+        first = self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md"
+        first.write_bytes(self.sources["agents"] + b"\nOriginal reviewed version\n")
+        original = first.read_bytes()
+        actual = reconcile.os.replace
+        calls = [0]
+        def fail_on_second(src, target):
+            calls[0] += 1
+            if calls[0] == 2:
+                raise OSError("injected second replacement failure")
+            return actual(src, target)
+        with mock.patch.object(reconcile.os,"replace",side_effect=fail_on_second):
+            with self.assertRaisesRegex(OSError,"injected second"):
+                reconcile.install_host(self.root, self.sources)
+        self.assertEqual(first.read_bytes(), original)
+        self.assertFalse((self.root / "tools" / "agent-tools" / "README.md").exists())
 
     def test_does_not_touch_neighboring_runtime_files(self):
         sentinel = self.root / reconcile.CANONICAL_FOLDERS["agents"] / "private-runtime-sentinel"
