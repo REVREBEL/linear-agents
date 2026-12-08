@@ -9,6 +9,8 @@ account, and its durable ledger lives in
 `/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs`.
 `install-systemd.sh` must validate this same launcher path.
 
+Offline managed-submission recovery must authenticate `agent-bridge`; the sealed Git-index preflight targets `/opt/services/agent-bridge` and requires that immutable release to be a verified Git checkout (not an `rsync` copy without `.git`).
+
 Earlier `/var/lib/bridge-runtime`, `/home/bridge`, `/opt/global-tools/volta`
 and `User=bridge` passages below document the prior M14/ABR-17 deployment
 and are **not** instructions for the ABR-119 release. Preserve independent
