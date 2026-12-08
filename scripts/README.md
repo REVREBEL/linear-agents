@@ -40,7 +40,7 @@ Run `TMPDIR=/var/tmp node scripts/memu-disposable-canary.mjs` **as the bridge us
 
 ## Staged CLI inventory reconciliation (ABR-63)
 
-`reconcile-agent-runtimes.py` reads the reviewed **Git** source at `templates/context/agent-runtimes.staged.json` and checks the independent, non-dispatching **host** snapshot at `/opt/tools/agents/registry/agent-runtimes.json`. The default and `--check` modes are read-only; `--validate` checks the reviewed source, `--probe` inspects path presence only, and `--render` prints the desired JSON. `--apply` explicitly backs up and atomically replaces only an existing, disabled, schema-v1 staged file after review/merge. Run `python3 scripts/test_reconcile_agent_runtimes.py` for the isolated backup/drift/safety regression tests. See [the host inventory guide](../docs/blueprints/agent-context/RUNTIME_INVENTORY.md).
+`reconcile-agent-runtimes.py` reads the reviewed **Git** source at `templates/context/agent-runtimes.staged.json` and checks the independent, non-dispatching **host** snapshot at `/opt/agents/registry/agent-runtimes.json`. The default and `--check` modes are read-only; `--validate` checks the reviewed source, `--probe` inspects path presence only, and `--render` prints the desired JSON. `--apply` explicitly backs up and atomically replaces only an existing, disabled, schema-v1 staged file after review/merge. Run `python3 scripts/test_reconcile_agent_runtimes.py` for the isolated backup/drift/safety regression tests. See [the host inventory guide](../docs/blueprints/agent-context/RUNTIME_INVENTORY.md).
 
 This script does **not** deploy a Worker, enable an agent, modify a CLI profile, or repair the separate `agent-exec` wrapper managed under ABR-54.
 
@@ -54,7 +54,7 @@ This script does **not** deploy a Worker, enable an agent, modify a CLI profile,
 
 ## Versioned context-template publishing (ABR-71)
 
-`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/tools/agent-tools/templates/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
+`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/config/agent-bridge/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
 
 - `python3 scripts/publish-context-templates.py --validate` — read-only validation of required tracked files, Git-committed blob integrity, and source revision.
 - `python3 scripts/publish-context-templates.py --check` — read-only comparison of the installed managed snapshot against Git, including per-file SHA-256 hashes and `.managed-context.json`.
@@ -76,7 +76,7 @@ Run `python3 scripts/validate-context-contract.py` to validate the current Git c
 
 Run directly on any supported development host with Python 3.10+ and `PyYAML`/`jsonschema` installed: `python3 scripts/agent_context_cli.py validate` from the repository, or `python3 scripts/agent_context_cli.py --repo-root /path/to/checkout validate` from anywhere. The CLI searches the current directory and parents for the **nearest** `.agents/context.yaml` manifest, even when that project's schema is missing. Validation then reports the incomplete project instead of selecting an unrelated enclosing repository. `AGENT_CONTEXT_REPO_ROOT` is an explicit override and `--repo-root` takes precedence. Invalid explicit roots fail rather than silently selecting another checkout.
 
-`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/tools/agent-tools/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
+`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
 
 - `python3 scripts/install-agent-context.py --validate` — read-only Git integrity / zipapp build check.
 - `python3 scripts/install-agent-context.py --check` — read-only comparison to the installed CLI.
