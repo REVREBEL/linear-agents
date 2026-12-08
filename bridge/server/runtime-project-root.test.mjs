@@ -45,7 +45,7 @@ test("sealed unit retains canonical identity and strips Bash startup hooks",()=>
   assert.match(unit,/^User=root$/m);
   assert.match(unit,/^Type=notify$/m);
   assert.match(unit,/^NotifyAccess=all$/m);
-  assert.match(unit,/^ExecStart=\/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
+  assert.match(unit,/^ExecStart=\/usr\/bin\/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE \/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
   assert.match(unit,/^KeyringMode=private$/m);
   assert.match(launcher,/EXPECTED_DATA_REAL=\/opt\/state\/services\/agent-bridge\/linear-agent-bridge/);
   assert.match(launcher,/\/usr\/bin\/realpath -e -- "\$DATA_DIR"/);
