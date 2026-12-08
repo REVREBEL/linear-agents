@@ -172,9 +172,11 @@ def _install_host_locked(root, sources):
         # Restore any completed replacements using source-independent preflight
         # bytes. A hard crash is recoverable from the per-file backups and
         # the next --check / --apply; a handled failure rolls back immediately.
-        for old, archive in reversed(retired):
+        for old, archive, metadata in reversed(retired):
             old.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(archive, old)
+            os.chown(old, metadata.st_uid, metadata.st_gid)
+            os.chmod(old, stat.S_IMODE(metadata.st_mode))
         for target in reversed(modified):
             old = previous[target]
             if old is None:
@@ -232,9 +234,11 @@ def _apply_host_changes(root, sources, targets, old_managed, previous, modified,
         archive.mkdir(mode=0o700, parents=True, exist_ok=True)
         for folder, old in old_managed.items():
             name = archive / f"{folder}.README.{time.time_ns()}.md"
+            metadata = old.stat()
             shutil.copy2(old, name)
+            os.chmod(name, 0o600)
             old.unlink()
-            retired.append((old, name))
+            retired.append((old, name, metadata))
             try:old.parent.rmdir()
             except OSError:pass
             print(f"RETIRED: {old} (backup: {name})")
