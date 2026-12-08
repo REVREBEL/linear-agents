@@ -14,6 +14,9 @@ Run the Python and Node offline tests as described in the M14 contract. The sepa
 
 ## M14 review hardening
 
+
+The privileged operator worker is launched using the root-owned `/usr/bin/node` system binary, not the mutable Volta-managed `/opt/bin/node` shim. The restricted memU persistence factory verifies the Node executable and its ancestor directories before opening a scoped PostgreSQL connection; using the Volta shim causes that trust check to fail closed.
+
 The source-only authority additionally requires fully root-owned and clean Git checkouts for the authority modules and for each separately pinned approved learning repository (`integrity.py`), live canonical admission matching the durable job ledger and the retained task (`admission.py` / `admitted-canonical-job.mjs`), and an exact raw manifest digest bound between IPC admission and privileged worker. The server verifies all dependencies before loading local Python modules; the Node worker uses dynamic imports only after sealing its complete executable checkout.
 
 `intent.py` persists and fsyncs completion hints before acknowledgment, blocks automatic ambiguous retries, and marks queued/running records as requiring operator reconciliation on restart. `db-gate.sql` checks the exact PostgreSQL 18 policy fingerprints, role grants and approved per-scope login mappings; `verify-db-gate-fixture.py` tests authorized and unauthorized grants against an isolated cluster. The active systemd unit uses `ProtectHome=read-only` only to inspect canonical Bridge job evidence, never to write agent files. Live service health, changed Bridge PID/release, stale sockets and incorrect unit/sandbox settings all cause readiness failure.

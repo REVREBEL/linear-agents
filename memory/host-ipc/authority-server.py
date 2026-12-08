@@ -205,7 +205,7 @@ def _worker(op, key, timeout, manifest_digest):
     source = checked[0]["sourceCheckouts"][job["trustedJob"]["scope"]["repositoryId"]]
     need(reviewed_checkout(source["root"], source["headSha"]))
     trusted_path(WORKER)
-    result = subprocess.run(["/opt/bin/node", WORKER, op, key, manifest_digest], cwd=CODE,
+    result = subprocess.run(["/usr/bin/node", WORKER, op, key, manifest_digest], cwd=CODE,
         env={"PATH": "/usr/bin:/bin", "HOME": ROOT, "LANG": "C.UTF-8"},
         capture_output=True, text=True, timeout=timeout, check=True)
     need(len(result.stdout) <= 12288)
