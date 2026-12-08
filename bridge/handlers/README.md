@@ -39,7 +39,12 @@ Subsequent callbacks honor that durable marker even if the protected operator
 refuses a duplicate, is offline, times out, or the optional feature is
 temporarily disabled. A failure to persist the marker fails the request
 before any task deletion. Replaying callbacks **never** automatically repeats
-a native commit. Only the operator may explicitly clear that retention marker
+a native commit.
+
+Local jobs already marked `inboxClearedAt` are skipped on replay before any
+filesystem unlink or ledger transition. This preserves idempotence even when
+an earlier cleared inbox directory is no longer writable by `agent-bridge`.
+ Only the operator may explicitly clear that retention marker
 after independent receipt/reconciliation and final cleanup approval.
 
 
