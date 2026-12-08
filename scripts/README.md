@@ -1,6 +1,6 @@
 # Repository scripts
 
-This directory contains **versioned project commands and their tests**. It is not a deployment destination for machine-global CLI installation, private agent profiles, host credentials, or `/opt/agents` runtime state.
+This directory contains **versioned project commands and their tests**. It is not a deployment destination for machine-global CLI installation, private agent profiles, host credentials, or `/opt/tools/agents` runtime state.
 
 ## ABR-119 — sealed install and read-only readiness contracts
 
@@ -40,7 +40,7 @@ Run `TMPDIR=/var/tmp node scripts/memu-disposable-canary.mjs` **as the bridge us
 
 ## Staged CLI inventory reconciliation (ABR-63)
 
-`reconcile-agent-runtimes.py` reads the reviewed **Git** source at `templates/context/agent-runtimes.staged.json` and checks the independent, non-dispatching **host** snapshot at `/opt/agents/registry/agent-runtimes.json`. The default and `--check` modes are read-only; `--validate` checks the reviewed source, `--probe` inspects path presence only, and `--render` prints the desired JSON. `--apply` explicitly backs up and atomically replaces only an existing, disabled, schema-v1 staged file after review/merge. Run `python3 scripts/test_reconcile_agent_runtimes.py` for the isolated backup/drift/safety regression tests. See [the host inventory guide](../docs/blueprints/agent-context/RUNTIME_INVENTORY.md).
+`reconcile-agent-runtimes.py` reads the reviewed **Git** source at `templates/context/agent-runtimes.staged.json` and checks the independent, non-dispatching **host** snapshot at `/opt/tools/agents/registry/agent-runtimes.json`. The default and `--check` modes are read-only; `--validate` checks the reviewed source, `--probe` inspects path presence only, and `--render` prints the desired JSON. `--apply` explicitly backs up and atomically replaces only an existing, disabled, schema-v1 staged file after review/merge. Run `python3 scripts/test_reconcile_agent_runtimes.py` for the isolated backup/drift/safety regression tests. See [the host inventory guide](../docs/blueprints/agent-context/RUNTIME_INVENTORY.md).
 
 This script does **not** deploy a Worker, enable an agent, modify a CLI profile, or repair the separate `agent-exec` wrapper managed under ABR-54.
 
@@ -54,13 +54,13 @@ This script does **not** deploy a Worker, enable an agent, modify a CLI profile,
 
 ## Versioned context-template publishing (ABR-71)
 
-`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/agent-tools/templates/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
+`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/tools/agent-tools/templates/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
 
 - `python3 scripts/publish-context-templates.py --validate` — read-only validation of required tracked files, Git-committed blob integrity, and source revision.
 - `python3 scripts/publish-context-templates.py --check` — read-only comparison of the installed managed snapshot against Git, including per-file SHA-256 hashes and `.managed-context.json`.
 - `python3 scripts/publish-context-templates.py --apply` — explicitly install the approved snapshot **from a merged, reviewed checkout on Ubuntu**. Initial installation creates the missing context directory; updates atomically exchange complete Linux directories and retain the prior version as `context.backup-*`. Unmanaged/modified content and unsafe symlinks cause an error rather than an overwrite.
 
-The publisher copies only the 16 required tracked Markdown, YAML and JSON template sources (and any additionally reviewed tracked template file). It does not copy `/opt/agents` runtime state, authenticate a provider, authorize Linear dispatch, or restart any service. Run `python3 scripts/test_publish_context_templates.py` for isolated tests and verify a post-merge installation with `--check`.
+The publisher copies only the 16 required tracked Markdown, YAML and JSON template sources (and any additionally reviewed tracked template file). It does not copy `/opt/tools/agents` runtime state, authenticate a provider, authorize Linear dispatch, or restart any service. Run `python3 scripts/test_publish_context_templates.py` for isolated tests and verify a post-merge installation with `--check`.
 
 If `templates/context/host-roots/agent-tools/README.md` changes, reconcile its **separately managed** host README via `python3 scripts/reconcile-host-root-readmes.py --apply`, then `--check`. See the [template ownership and publishing guide](../templates/context/README.md).
 
@@ -76,7 +76,7 @@ Run `python3 scripts/validate-context-contract.py` to validate the current Git c
 
 Run directly on any supported development host with Python 3.10+ and `PyYAML`/`jsonschema` installed: `python3 scripts/agent_context_cli.py validate` from the repository, or `python3 scripts/agent_context_cli.py --repo-root /path/to/checkout validate` from anywhere. The CLI searches the current directory and parents for the **nearest** `.agents/context.yaml` manifest, even when that project's schema is missing. Validation then reports the incomplete project instead of selecting an unrelated enclosing repository. `AGENT_CONTEXT_REPO_ROOT` is an explicit override and `--repo-root` takes precedence. Invalid explicit roots fail rather than silently selecting another checkout.
 
-`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/agent-tools/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
+`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/tools/agent-tools/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
 
 - `python3 scripts/install-agent-context.py --validate` — read-only Git integrity / zipapp build check.
 - `python3 scripts/install-agent-context.py --check` — read-only comparison to the installed CLI.
@@ -292,7 +292,7 @@ runuser -u bridge -- env -i HOME=/opt/state/agent-bridge/m5-provider-homes/trae 
 
 The parent `/opt/state/agent-bridge/m5-provider-homes/trae` must
 already exist, be owned by `bridge` and mode `0700`. The default Trae
-executable is `/opt/agents/trae/trae-agent/.venv/bin/trae-cli`. An operator
+executable is `/opt/tools/agents/trae/trae-agent/.venv/bin/trae-cli`. An operator
 may pin a different absolute executable or private staging parent with
 `ABR103_TRAE_EXEC` and `ABR103_TRAE_BASE`; relative paths are rejected and
 the executable must be a regular executable file. A missing or broken
@@ -304,9 +304,9 @@ external-credential isolation, authenticated model egress, native private
 FD3, production process supervisor or Linear/GitHub write/receipt
 acceptance gates.
 
-November 24 host recheck: the Trae tree moved to `/opt/agents/trae`, while
+November 24 host recheck: the Trae tree moved to `/opt/tools/agents/trae`, while
 its existing venv shebang and editable-install path still reference the
-retired `/opt/agent-tools/trae-agent` location. The canary now defaults to
+retired `/opt/tools/agent-tools/trae-agent` location. The canary now defaults to
 the current executable path and fails clearly, but repairing that host
 venv is a separate operator action. OpenCode is now `v2.4.1` (previously
 `1.19.5`), and the cached AGY OAuth access token expired on
@@ -376,3 +376,22 @@ claims an accuracy score when no validated sample exists. Run
 `validate-context-contract.py` now checks the locked, ordered tier headings for the new host-root sources; `reconcile-host-root-readmes.py --validate` checks all 14 Git-owned host documents. `publish-context-templates.py` targets `/opt/config/agent-bridge/context`, and `install-agent-context.py` defaults to `/opt/bin/agent-context`. The staged, non-dispatching inventory in `reconcile-agent-runtimes.py` uses `/opt/tools/volta` and `/opt/bin` with the dedicated `agent-bridge` identity.
 
 Run `PYTHONPATH=scripts python3 -m unittest scripts/test_context_contract.py scripts/test_context_cross_root.py scripts/test_context_depth.py` and `python3 scripts/reconcile-host-root-readmes.py --validate`. These commands validate reviewed sources without deploying services or exposing credentials.
+
+## ABR-125 — Canonical Ubuntu host-root reconciliation
+
+All 14 reviewed `host.*` context document identifiers remain unchanged, while
+their installed README locations are now nested within the eight canonical
+`/opt` buckets. The five formerly independent roots resolve to:
+
+- `host.agent-runtimes`: `/opt/tools/agents/README.md`
+- `host.agent-tools`: `/opt/tools/agent-tools/README.md`
+- `host.global-tools`: `/opt/tools/global-tools/README.md` (documentation only)
+- `host.scripts`: `/opt/tools/scripts/README.md`
+- `host.docker`: `/opt/config/docker-reference/README.md` (documentation only)
+
+Apply through the Git-reviewed `scripts/reconcile-host-root-readmes.py --apply`
+installer and verify its `--check` output from the merged `main` checkout.
+The host root `/opt/global-tools` is an explicitly temporary compatibility
+link for existing Codex and root Remote Desktop Commander processes; it must
+not become a new canonical Context root. Runtime tools live in `/opt/tools`.
+No context document authorizes an agent or can substitute for service approval.
