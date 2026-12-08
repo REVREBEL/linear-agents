@@ -1,5 +1,21 @@
 # Ubuntu Bridge system setup and candidate units
 
+## ABR-119 — current Ubuntu service deployment
+
+The canonical immutable Bridge release now lives in `/opt/services/agent-bridge/`,
+with `/opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh` as the
+reviewed launcher. The production worker runs under the locked `agent-bridge`
+account, and its durable ledger lives in
+`/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs`.
+`install-systemd.sh` must validate this same launcher path.
+
+Earlier `/var/lib/bridge-runtime`, `/home/bridge`, `/opt/global-tools/volta`
+and `User=bridge` passages below document the prior M14/ABR-17 deployment
+and are **not** instructions for the ABR-119 release. Preserve independent
+M14 authority approval: a new Bridge PID/release must pass its own
+release-pinning and host-IPC acceptance before authority activation.
+
+
 Existing `install-systemd.sh`, `install-github-event-publisher.sh`, and `bridge.sh` manage the independently deployed canonical Bridge components. None of them install the ABR-96 source-only MCP executor.
 
 The [ABR-96 candidate unit](systemd/desktopcommander-mcp-host-agent.service.example) is **deliberately non-startable**, with `User=bridge`, an opt-in approval marker condition, strict namespace readiness preflight, systemd cgroup teardown, and `ExecStart=/usr/bin/false` until the separately reviewed ABR-97 host agent exists. Do not copy to /etc/systemd/system or enable it; the real service-user namespace policy now passes on the reviewed host; this does not activate the source-only candidate unit.
