@@ -2,7 +2,16 @@
 
 `agent-bridge-runtime.mjs` owns the HTTP listener, `/jobs` authorization, server startup, agent runtime wiring and the job root anchored to the original loader location. `http-helpers.mjs` owns protocol utilities; `http-route-composition.mjs` owns non-job ingress order.
 
-For the ABR-119 Ubuntu deployment, the import-only loader is `/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs` and the dedicated locked runtime identity is `agent-bridge`. Mutable job-state is rooted at `/opt/state/services/agent-bridge/linear-agent-bridge`, not the immutable code tree. The stable systemd/LaunchAgent path `linear-agent-bridge/agent-bridge.mjs` is a thin import-only loader. The canonical runtime explicitly derives `PROJECT_DIR` from that loader's location so `linear-jobs/`, routing files and CLI agent scripts are not relocated. No duplicate server listener or state authority is permitted.
+For the ABR-119 Ubuntu deployment, the import-only loader is `/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs` and the dedicated locked runtime identity is `agent-bridge`. Mutable job-state is rooted at `/opt/state/services/agent-bridge/linear-agent-bridge`, not the immutable code tree. For the reviewed ABR-119 service, systemd uses `Type=notify` and
+`NotifyAccess=all`. The short-lived root-owned 1Password resolver launches
+a precisely allowlisted, non-root Node worker, which applies
+`PR_SET_NO_NEW_PRIVS` and sends its actual PID through
+`systemd-notify --ready --pid=<listener-pid>` only after binding. The
+`NOTIFY_SOCKET` environment variable is then cleared so agent subprocesses
+cannot reuse the readiness socket. The verified-memory authority can pin the
+worker PID and exact release; it must never pin the resolver supervisor.
+
+The stable systemd/LaunchAgent path `linear-agent-bridge/agent-bridge.mjs` is a thin import-only loader. The canonical runtime explicitly derives `PROJECT_DIR` from that loader's location so `linear-jobs/`, routing files and CLI agent scripts are not relocated. No duplicate server listener or state authority is permitted.
 
 ## Local-only MCP relay design exercise (ABR-94)
 
