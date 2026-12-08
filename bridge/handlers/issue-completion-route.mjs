@@ -60,7 +60,10 @@ export function createIssueCompletionRoute({
         cleaned++;
         continue;
       }
-      // A prior authenticated completion already cleared this local inbox.\n      // Replayed callbacks must not re-open or unlink an inaccessible old path.\n      if (record.inboxClearedAt) continue;\n      const file = record.taskFile;
+      // A prior authenticated completion already cleared this local inbox.
+      // Replayed callbacks must not re-open or unlink an inaccessible old path.
+      if (record.inboxClearedAt) continue;
+      const file = record.taskFile;
       if (typeof file !== "string" || !file.endsWith(".json") ||
           !file.includes(path.sep + ".linear-agent" + path.sep + "projects" + path.sep) ||
           !file.includes(path.sep + "inbox" + path.sep)) continue;
