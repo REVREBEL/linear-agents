@@ -60,9 +60,15 @@ test("Linux print-only installers work before production directory exists and qu
       encoding: "utf8", env: { ...process.env, BRIDGE_INSTALL_ROOT: rootWithSpaces, BRIDGE_USER_HOME: "/tmp/bridge account" },
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /WorkingDirectory="\/tmp\/bridge preview dir"/);
-    assert.match(result.stdout, /Environment="HOME=\/tmp\/bridge account"/);
-    assert.match(result.stdout, /ExecStart=\/usr\/bin\/bash "\/tmp\/bridge preview dir\/scripts\//);
+    if (file === "install-systemd.sh") {
+      assert.match(result.stdout, /^User=agent-bridge$/m);
+      assert.match(result.stdout, /^WorkingDirectory=\/opt\/services\/agent-bridge$/m);
+      assert.match(result.stdout, /launch-sealed-bridge\.sh/);
+    } else {
+      assert.match(result.stdout, /WorkingDirectory="\/tmp\/bridge preview dir"/);
+      assert.match(result.stdout, /Environment="HOME=\/tmp\/bridge account"/);
+      assert.match(result.stdout, /ExecStart=\/usr\/bin\/bash "\/tmp\/bridge preview dir\/scripts\//);
+    }
   }
 });
 test("Linux status uses configured loopback host and port", () => {
