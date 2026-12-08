@@ -20,8 +20,18 @@ class HostRootReadmeTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "opt"
         self.root.mkdir()
         for folder in reconcile.DOCS:
-            (self.root / folder).mkdir()
+            (self.root / reconcile.CANONICAL_FOLDERS.get(folder, folder)).mkdir(parents=True, exist_ok=True)
         self.sources = reconcile.reviewed_sources()
+
+    def test_canonical_nested_destinations_never_recreate_retired_roots(self):
+        expected = {"agents", "agent-tools", "global-tools", "docker", "scripts"}
+        for name in expected:
+            self.assertNotEqual(reconcile.CANONICAL_FOLDERS[name], name)
+        targets = reconcile.destinations(self.root)
+        for name, target in targets.items():
+            self.assertEqual(target, self.root /
+                reconcile.CANONICAL_FOLDERS.get(name, name) / "README.md")
+        self.assertFalse(any((self.root / key).exists() for key in expected))
 
     def test_reviewed_sources_have_expected_context_ids(self):
         self.assertEqual(set(self.sources), set(reconcile.DOCS))
@@ -41,7 +51,7 @@ class HostRootReadmeTests(unittest.TestCase):
 
     def test_preserve_backup_mode_on_managed_drift(self):
         reconcile.install_host(self.root, self.sources)
-        target = self.root / "agents" / "README.md"
+        target = self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md"
         altered = target.read_text() + "\nLocal reviewed update pending\n"
         target.write_text(altered)
         os.chmod(target, 0o640)
@@ -54,28 +64,28 @@ class HostRootReadmeTests(unittest.TestCase):
         self.assertEqual(backups[0].read_text(), altered)
 
     def test_refuse_unmanaged_file_before_any_writes(self):
-        (self.root / "global-tools" / "README.md").write_text("# Not managed\n")
+        (self.root / reconcile.CANONICAL_FOLDERS["global-tools"] / "README.md").write_text("# Not managed\n")
         with self.assertRaisesRegex(ValueError, "unmanaged host README"):
             reconcile.install_host(self.root, self.sources)
-        self.assertFalse((self.root / "agents" / "README.md").exists())
+        self.assertFalse((self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md").exists())
 
     def test_refuse_symlink_target_and_parent(self):
-        (self.root / "agents" / "README.md").symlink_to(self.root / "global-tools")
+        (self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md").symlink_to(self.root / reconcile.CANONICAL_FOLDERS["global-tools"])
         with self.assertRaisesRegex(ValueError, "non-regular or symlink"):
             reconcile.install_host(self.root, self.sources)
-        (self.root / "agents" / "README.md").unlink()
-        (self.root / "agents").rmdir()
-        (self.root / "agents").symlink_to(self.root / "global-tools", target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, "real existing host root"):
+        (self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md").unlink()
+        (self.root / reconcile.CANONICAL_FOLDERS["agents"]).rmdir()
+        (self.root / reconcile.CANONICAL_FOLDERS["agents"]).symlink_to(self.root / reconcile.CANONICAL_FOLDERS["global-tools"], target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "real host root"):
             reconcile.install_host(self.root, self.sources)
 
     def test_does_not_touch_neighboring_runtime_files(self):
-        sentinel = self.root / "agents" / "private-runtime-sentinel"
+        sentinel = self.root / reconcile.CANONICAL_FOLDERS["agents"] / "private-runtime-sentinel"
         sentinel.write_text("keep this unchanged")
         reconcile.install_host(self.root, self.sources)
         self.assertEqual(sentinel.read_text(), "keep this unchanged")
-        self.assertEqual(sorted((self.root / "agents").iterdir()),
-                         sorted([sentinel, self.root / "agents" / "README.md"]))
+        self.assertEqual(sorted((self.root / reconcile.CANONICAL_FOLDERS["agents"]).iterdir()),
+                         sorted([sentinel, self.root / reconcile.CANONICAL_FOLDERS["agents"] / "README.md"]))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate, compare, or explicitly install the 14 reviewed /opt root READMEs.
+"""Validate, compare, or explicitly install the 14 reviewed canonical /opt READMEs.
 
 The installed files are documentation only. No agent execution, host settings,
 authentication, services or toolchain files are modified.
@@ -36,6 +36,16 @@ DOCS = {
     "backup": "host.backup",
     "scripts": "host.scripts",
 
+}
+
+# Preserve stable document identifiers while locating them in the nine
+# canonical /opt buckets. Retired top-level compatibility links are not roots.
+CANONICAL_FOLDERS = {
+    "agents": "tools/agents",
+    "agent-tools": "tools/agent-tools",
+    "global-tools": "tools/global-tools",
+    "docker": "config/docker-reference",
+    "scripts": "tools/scripts",
 }
 
 
@@ -82,7 +92,7 @@ def destinations(root, *, allow_missing=False):
         fail(f"Expected an existing real host parent directory: {root}")
     targets = {}
     for folder in DOCS:
-        parent = root / folder
+        parent = root / CANONICAL_FOLDERS.get(folder, folder)
         if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
             fail(f"Expected a real host root: {parent}")
         if not parent.exists():
