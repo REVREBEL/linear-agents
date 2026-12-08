@@ -151,15 +151,15 @@ def _owners_for_path(raw, index, manifest, root_paths):
                 # the declared README applicability pattern for selection.
                 if relative == "." and alias != "repo":
                     relative = "README.md"
-                possible.append((alias, relative))
+                possible.append((alias, relative, len(real_root.parts)))
     else:
         relative = validate_relative_document_path(raw)
         reject_symlink_components(root_paths["repo"] / relative, "selection path")
-        possible.append(("repo", relative))
+        possible.append(("repo", relative, len(root_paths["repo"].parts)))
     if not possible:
         raise ValueError(f"Context path outside declared roots: {raw}")
     scores = {}
-    for alias, relative in possible:
+    for alias, relative, root_depth in possible:
         for doc_id, metadata in index.items():
             if manifest["documents"][doc_id]["root"] != alias:
                 continue
@@ -168,7 +168,8 @@ def _owners_for_path(raw, index, manifest, root_paths):
                     # More specific owner beats an ancestor; wildcard
                     # characters are not considered part of the fixed prefix.
                     prefix = pattern.split("*", 1)[0].split("?", 1)[0]
-                    scores[doc_id] = max(scores.get(doc_id, -1), len(prefix))
+                    scores[doc_id] = max(scores.get(doc_id, (-1, -1)),
+                                         (len(prefix), root_depth))
     if not scores:
         return []
     best = max(scores.values())

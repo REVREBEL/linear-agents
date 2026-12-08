@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "status": "staged-not-integrated",
-  "launcher": "/opt/agent-tools/bin/agent-exec",
+  "launcher": "/opt/tools/agent-tools/bin/agent-exec",
   "defaultNodeHome": "/opt/tools/volta",
   "agentIdentity": "agent-bridge",
   "agents": {
     "opencode": {
       "command": "/opt/bin/opencode",
-      "home": "/opt/agents/opencode",
+      "home": "/opt/tools/agents/opencode",
       "kind": "native",
       "service": "opencode-central.service",
       "invocation": "requires-adapter",
@@ -15,21 +15,21 @@
     },
     "gemini": {
       "command": "/opt/bin/gemini",
-      "home": "/opt/agents/gemini",
+      "home": "/opt/tools/agents/gemini",
       "kind": "volta",
       "invocation": "requires-adapter",
       "enabledForDispatch": false
     },
     "kilo": {
       "command": "/opt/bin/kilo",
-      "home": "/opt/agents/kilo",
+      "home": "/opt/tools/agents/kilo",
       "kind": "volta",
       "invocation": "requires-adapter",
       "enabledForDispatch": false
     },
     "codex": {
       "command": "/opt/bin/codex",
-      "home": "/opt/agents/codex",
+      "home": "/opt/tools/agents/codex",
       "kind": "volta",
       "invocation": "requires-adapter",
       "enabledForDispatch": false

@@ -54,7 +54,7 @@ This script does **not** deploy a Worker, enable an agent, modify a CLI profile,
 
 ## Versioned context-template publishing (ABR-71)
 
-`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/tools/agent-tools/templates/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
+`publish-context-templates.py` publishes **Git-reviewed, inert context templates** from `templates/context/` into `/opt/config/agent-bridge/context/`. This script owns the installation boundary; it is **not** an agent runner, a context resolver, or a profile deployment mechanism.
 
 - `python3 scripts/publish-context-templates.py --validate` — read-only validation of required tracked files, Git-committed blob integrity, and source revision.
 - `python3 scripts/publish-context-templates.py --check` — read-only comparison of the installed managed snapshot against Git, including per-file SHA-256 hashes and `.managed-context.json`.
@@ -76,7 +76,7 @@ Run `python3 scripts/validate-context-contract.py` to validate the current Git c
 
 Run directly on any supported development host with Python 3.10+ and `PyYAML`/`jsonschema` installed: `python3 scripts/agent_context_cli.py validate` from the repository, or `python3 scripts/agent_context_cli.py --repo-root /path/to/checkout validate` from anywhere. The CLI searches the current directory and parents for the **nearest** `.agents/context.yaml` manifest, even when that project's schema is missing. Validation then reports the incomplete project instead of selecting an unrelated enclosing repository. `AGENT_CONTEXT_REPO_ROOT` is an explicit override and `--repo-root` takes precedence. Invalid explicit roots fail rather than silently selecting another checkout.
 
-`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/tools/agent-tools/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
+`install-agent-context.py` packages the **committed Git** copies of `agent_context_cli.py`, `context_contract.py` and `context_resolver.py` into a reproducible, single-file Python zipapp at `/opt/bin/agent-context` (external Python dependencies remain host-managed). It rejects uncommitted source changes, including Git `assume-unchanged` masking, and refuses unmanaged executables or unexpected edits. Installation replaces only that executable atomically; existing managed versions are backed up. The C3 installer recognizes previously reviewed two-module C2 zipapps so an explicit upgrade does not treat those managed artifacts as unknown.
 
 - `python3 scripts/install-agent-context.py --validate` — read-only Git integrity / zipapp build check.
 - `python3 scripts/install-agent-context.py --check` — read-only comparison to the installed CLI.
@@ -391,7 +391,21 @@ their installed README locations are now nested within the eight canonical
 
 Apply through the Git-reviewed `scripts/reconcile-host-root-readmes.py --apply`
 installer and verify its `--check` output from the merged `main` checkout.
-The host root `/opt/global-tools` is an explicitly temporary compatibility
+The host root `/opt/tools` is an explicitly temporary compatibility
 link for existing Codex and root Remote Desktop Commander processes; it must
 not become a new canonical Context root. Runtime tools live in `/opt/tools`.
 No context document authorizes an agent or can substitute for service approval.
+
+## ABR-125 — Canonical-host installer hardening
+
+`reconcile-host-root-readmes.py` now validates each intermediate component of
+canonical nested host destinations and refuses symlink ancestors. Ubuntu
+installs serialize through a private canonical configuration lock, preflight
+all managed sources and targets, keep versioned rollback backups, and restore
+already-modified files on a handled replacement failure. A fresh `--check`
+reports stale marker-verified READMEs at retired top-level host roots; an
+explicit `--apply` archives **only** those verified managed copies under
+`/opt/backup/host-readmes-retired/`, without touching other legacy files.
+`reconcile-agent-runtimes.py` and its reviewed staged JSON exclusively use
+`/opt/tools/agents` and `/opt/tools/agent-tools` in the non-dispatching CLI
+inventory; runtime agents are never enabled by that metadata.

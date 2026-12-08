@@ -31,7 +31,7 @@ The context manifest also maps the Git-owned memory and integration READMEs: `re
 
 ## Shared context template publication (ABR-71)
 
-The reusable Git source set `../templates/context/` is published only through the reviewed `scripts/publish-context-templates.py` installer. After merge, run `--apply` explicitly on Ubuntu and verify `--check` against `/opt/tools/agent-tools/templates/context/`. The managed snapshot includes `.managed-context.json` for version/hash provenance and is not a runtime configuration or an available `agent-context` command.
+The reusable Git source set `../templates/context/` is published only through the reviewed `scripts/publish-context-templates.py` installer. After merge, run `--apply` explicitly on Ubuntu and verify `--check` against `/opt/config/agent-bridge/context/`. The managed snapshot includes `.managed-context.json` for version/hash provenance and is not a runtime configuration or an available `agent-context` command.
 
 ## Context metadata schemas (ABR-72)
 
@@ -39,11 +39,11 @@ This manifest and its README headers now follow the versioned `templates/context
 
 ## Portable context CLI (ABR-73 / C2)
 
-Use `python3 scripts/agent_context_cli.py validate` from the repository (or `--repo-root PATH validate` from another working directory) for the v1 manifest and 13 README source contracts. After review/merge, the guarded `scripts/install-agent-context.py --apply` installs a deterministic `/opt/tools/agent-tools/bin/agent-context` zipapp on Ubuntu; verify with `--check` and then `agent-context --version`. The command uses host Python dependencies and does not run or dispatch agents. C3 adds `--topic`, `--path`, `--files-changed`, `--format markdown|json` and `explain` to the same CLI.
+Use `python3 scripts/agent_context_cli.py validate` from the repository (or `--repo-root PATH validate` from another working directory) for the v1 manifest and 13 README source contracts. After review/merge, the guarded `scripts/install-agent-context.py --apply` installs a deterministic `/opt/bin/agent-context` zipapp on Ubuntu; verify with `--check` and then `agent-context --version`. The command uses host Python dependencies and does not run or dispatch agents. C3 adds `--topic`, `--path`, `--files-changed`, `--format markdown|json` and `explain` to the same CLI.
 
 ## README context retrieval (ABR-74 / C3)
 
-The shared [`context_resolver.py`](../scripts/context_resolver.py) now selects declared owning documents and recursively includes dependencies in deterministic order. Run `python3 scripts/agent_context_cli.py --topic profiles` or `--path agents/registry.json` from Git, or use `--files-changed` to resolve README owners for Git changes (reporting files with no owner). `--format json` gives untruncated machine-readable content; `explain --topic profiles` reports inclusion reasons and Git provenance without the bodies. After merge, explicitly install the reviewed C3 zipapp to the same `/opt/tools/agent-tools/bin/agent-context` path. See [C3 resolver reference](../docs/blueprints/agent-context/RESOLVER.md).
+The shared [`context_resolver.py`](../scripts/context_resolver.py) now selects declared owning documents and recursively includes dependencies in deterministic order. Run `python3 scripts/agent_context_cli.py --topic profiles` or `--path agents/registry.json` from Git, or use `--files-changed` to resolve README owners for Git changes (reporting files with no owner). `--format json` gives untruncated machine-readable content; `explain --topic profiles` reports inclusion reasons and Git provenance without the bodies. After merge, explicitly install the reviewed C3 zipapp to the same `/opt/bin/agent-context` path. See [C3 resolver reference](../docs/blueprints/agent-context/RESOLVER.md).
 
 ## Filesystem safety and partial results (ABR-75 / C4)
 
@@ -101,7 +101,7 @@ their installed README locations are now nested within the eight canonical
 
 Apply through the Git-reviewed `scripts/reconcile-host-root-readmes.py --apply`
 installer and verify its `--check` output from the merged `main` checkout.
-The host root `/opt/global-tools` is an explicitly temporary compatibility
+The host root `/opt/tools` is an explicitly temporary compatibility
 link for existing Codex and root Remote Desktop Commander processes; it must
 not become a new canonical Context root. Runtime tools live in `/opt/tools`.
 No context document authorizes an agent or can substitute for service approval.
