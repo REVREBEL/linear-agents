@@ -87,26 +87,10 @@ export async function prepareLocalAgentTask({
     const approvedDigest = approvedFactoryBrainDigest(brainScope,
       process.env.FACTORY_BRAIN_APPROVALS_JSON || "");
     const factoryBrain = await loadFactoryBrain({ ...brainScope, approvedDigest });
-    // Optional M13 host-mediated signed memory references, never unscoped
-    // memU CLI results. Failure only omits the reference, not the job.
-    let verifiedMemoryReference = "";
-    if (typeof loadVerifiedMemoryReference === "function") {
-      try {
-        verifiedMemoryReference = await loadVerifiedMemoryReference({
-          tenantId: requestedScope.tenantId,agentId:agent,
-          repositoryRoot:route.repositoryRoot,issueId,jobKey,
-        });
-        if (typeof verifiedMemoryReference !== "string" ||
-            verifiedMemoryReference.length > 3000) verifiedMemoryReference = "";
-      } catch {
-        logger.warn?.("[verified memory] reference unavailable");
-      }
-    }
-    const directTask = [factoryBrain, recovery, verifiedMemoryReference, originalTask]
-      .filter(Boolean).join("\n\n");
-    // Persist and dispatch one canonical prompt. The raw Linear webhook embeds
-    // the same issue in agentSession.issue and promptContext; keeping it
-    // duplicates instructions and unnecessarily expands downstream context.
+    // Persist canonical admission evidence before requesting scoped recall.
+    // The root authority independently checks this exact receiving job and
+    // its original task; neither an unclaimed delivery nor a caller-supplied
+    // source job key is sufficient.
     const routedJob = {
       routing: job.routing,
       issueId: job.issueMetadata?.id || job.issueId || null,
@@ -119,7 +103,7 @@ export async function prepareLocalAgentTask({
       completionUrl: job.completionUrl,
       payload: {
         data: {
-          promptContext: directTask,
+          promptContext: originalTask,
           agentSessionId: job.agentSessionId ?? job.payload?.data?.agentSessionId,
           completionUrl: job.completionUrl ?? job.payload?.data?.completionUrl,
         },
@@ -144,6 +128,44 @@ export async function prepareLocalAgentTask({
     }, null, 2), { mode: 0o600 });
 
     await jobStore.transition(jobKey, "queued", { taskFile: filename, repositoryRoot: route.repositoryRoot, workspace, agentSessionId: job.agentSessionId || job.payload?.data?.agentSessionId, issueId: job.issueMetadata?.id || job.issueId || null });
+
+    // Signed references are optional and are never proof of promotion. The
+    // task is already durably queued before this cross-boundary lookup.
+    let verifiedMemoryReference = "";
+    if (typeof loadVerifiedMemoryReference === "function") {
+      try {
+        verifiedMemoryReference = await loadVerifiedMemoryReference({
+          tenantId: requestedScope.tenantId,agentId:agent,
+          repositoryRoot:route.repositoryRoot,issueId,jobKey,
+        });
+        if (typeof verifiedMemoryReference !== "string" ||
+            verifiedMemoryReference.length > 3000) verifiedMemoryReference = "";
+      } catch {
+        logger.warn?.("[verified memory] reference unavailable");
+      }
+    }
+    if (verifiedMemoryReference) {
+      const replacement = filename + ".memory-pending";
+      try {
+        routedJob.payload.data.promptContext = verifiedMemoryReference + "\n\n" + originalTask;
+        await fs.writeFile(replacement, JSON.stringify({
+        ...routedJob, resolvedRouting: {
+          repositoryRoot: route.repositoryRoot, projectScope: route.projectScope,
+          launchDirectory: route.launchDirectory, linearProjectId: route.projectId,
+          linearInitiativeId: route.initiativeId, chatgptProjectUrl: route.chatgptProjectUrl || null,
+          chatgptConversationMode: route.chatgptConversationMode || null,
+          chatgptAutoSend: route.chatgptAutoSend === true, agentRole: route.agentRole,
+          codeReviewRole: route.codeReviewRole, agyConversationMode: route.agyConversationMode,
+          agyConversationId: route.agyConversationId,
+        },
+        }, null, 2), {mode: 0o600});
+        await fs.rename(replacement, filename);
+      } catch {
+        routedJob.payload.data.promptContext = originalTask;
+        await fs.unlink(replacement).catch(() => {});
+        logger.warn?.("[verified memory] optional reference write unavailable");
+      }
+    }
 
     return { workspace, filename, routedJob };
 }

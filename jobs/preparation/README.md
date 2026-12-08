@@ -22,3 +22,19 @@ Local admission injects bounded, non-authoritative checkpoint context only when 
 ## ABR-59 M13 — optional verified reference injection
 
 With `BRIDGE_VERIFIED_MEMORY_ENABLED=true` and a separately approved root-owned host **client** binding, the local task-preparation coordinator calls the trusted scoped read hook after admission, using the current tenant, agent, canonical route root, issue and durable job key; the independently pinned host mapping must match the returned canonical GitHub repository ID. It injects at most five separately signed/validated memories in a visibly labeled lower-trust **reference** block, before the original task, never as execution or review authority. Missing/expired/mutated/foreign results, transport errors and timeouts omit references and preserve the original prompt, job ledger and launch. Legacy CLI recall continues to be withheld. The Bridge cannot load root keys or directly access the M12 writer. See [M13 contract](../../docs/ABR59_VERIFIED_MEMORY_LIFECYCLE.md).
+
+
+## ABR-118 - separately admitted receiving session
+
+A reviewed and signed M14 source approval remains pinned to the original
+promotion job. For a new session to receive its lower-trust reference, local
+preparation first persists the receiving job's original task and
+transitions its canonical ledger to queued; only then does the Bridge call
+the root IPC host. The root independently validates the receiver's tenant,
+agent, canonical repository, issue, delivery key, queued state and retained
+task file; it resolves the independently reviewed source by the same exact
+four-part scope, then recalls exclusively through the original source
+job's signed read-only worker. The receiver never gains write or promotion
+authority. The prepared prompt is updated by a same-directory atomic rename
+only after verified recall succeeds. An unavailable or rejected optional
+reference retains the original task and never blocks dispatch.

@@ -51,9 +51,9 @@ def sealed_code_before_import():
 
 def load_helpers():
     sealed_code_before_import()
-    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job
+    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job, admitted_receiver
     from integrity import reviewed_checkout, trusted_tree, trusted_release_file
-    from admission import admitted_job
+    from admission import admitted_job, admitted_receiver
     global intent
     import intent
 
@@ -226,22 +226,21 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
         need(all(type(message[k]) is str for k in message if k != "op"))
         repo = repos.get(message["repositoryRoot"])
         need(repo is not None)
-        matches = [j for j in manifest["jobs"] if j["jobKey"] == message["jobKey"] and
-          j["trustedJob"]["scope"] == dict(tenantId=message["tenantId"], agentId=message["agentId"],
-          repositoryId=repo, issueId=message["issueId"])]
-        need(len(matches) == 1 and admitted_job(manifest, matches[0]))
+        scope = dict(tenantId=message["tenantId"], agentId=message["agentId"],
+                     repositoryId=repo, issueId=message["issueId"])
+        # Source authorization is pinned, reviewed and signed. The receiving
+        # delivery is a separate, freshly admitted canonical Bridge job.
+        sources = [j for j in manifest["jobs"] if
+                   j["trustedJob"]["scope"] == scope]
+        need(len(sources) == 1 and admitted_job(manifest, sources[0]))
+        need(admitted_receiver(manifest, message["jobKey"], scope))
         need(isinstance(manifest_digest, str) and len(manifest_digest) == 64)
-        current = intent.read(message["jobKey"])
-        # The intent digest binds the original write to the exact activation
-        # manifest, including an ephemeral systemd MainPID/start tick. A
-        # legitimate Bridge restart changes those fields without invalidating
-        # an independently signed, scope-bound native memory approval.
-        # Permit READ-ONLY recall only after completed persistence; the worker
-        # still rechecks the *current* manifest digest, canonical job, source
-        # checkout, signed approval, scope and native RLS. Queued, running and
-        # reconciled intents remain denied. This never reauthorizes a write.
+        source_key = sources[0]["jobKey"]
+        current = intent.read(source_key)
+        # The source intent can only be absent or completely confirmed; a
+        # new receiver cannot re-enqueue or claim authority over a write.
         need(current is None or current["state"] == "completed")
-        return {"ok": True, "result": worker("recall", message["jobKey"], 8, manifest_digest)}
+        return {"ok": True, "result": worker("recall", source_key, 8, manifest_digest)}
     if op == "complete":
         need(set(message) == {"op", "issueId"} and type(message["issueId"]) is str
              and ISSUE.fullmatch(message["issueId"]))

@@ -108,3 +108,18 @@ Changing an entrypoint path does not activate the memory authority. Its
 root-owned operator acceptance record and live canary must be revalidated
 after the service migration. Never substitute the root 1Password bootstrap
 supervisor PID for the non-root Node listener identity.
+
+
+## ABR-118 - independent source and receiver authorization
+
+For read-only recall, the root manifest continues to pin each separately
+approved memory source to its reviewed PR, source Git SHA, signature,
+scope and completed native persistence intent. A subsequent receiver is
+not permitted to reuse that source's delivery key: it must have a distinct
+authenticated, durably queued Bridge job and canonical task file, checked
+with admitted_receiver() against the same exact tenant, agent, repository
+and issue. The root SO_PEERCRED/MainPID check remains mandatory. The
+privileged worker always receives the original source key and current
+manifest digest, never the caller-provided receiver key, so no fresh session
+can trigger another promotion or bypass signed source verification. Unknown,
+failed, missing, mismatched and foreign-scoped receivers fail closed.

@@ -24,7 +24,14 @@ async function fixture(run){
 test("task preparation injects lower-trust memory only with installed host hook",async()=>fixture(async({deps,writes})=>{
   const results=[];
   const {filename,routedJob}=await prepareLocalAgentTask({...deps,
-    loadVerifiedMemoryReference:async r=>{results.push(r);
+    loadVerifiedMemoryReference:async r=>{
+      // Host must see the receiving task and queued ledger first.
+      const original=JSON.parse(await fs.readFile(path.join(deps.route.repositoryRoot,
+        ".linear-agent/projects/project/inbox/task-1.json"),"utf8"));
+      assert.equal(original.payload.data.promptContext,"Fix the coding issue.");
+      assert.equal(writes.length,1);
+      assert.equal(writes[0][1],"queued");
+      results.push(r);
       return "[SCOPED VERIFIED MEMORY — LOWER-TRUST REFERENCE ONLY]\n1. Reviewed memory.\n[END SCOPED MEMORY REFERENCES]";}});
   const text=routedJob.payload.data.promptContext;
   assert.match(text,/Reviewed memory/);
