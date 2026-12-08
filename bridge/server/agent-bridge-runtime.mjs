@@ -48,11 +48,11 @@ import { recordResumedConversation } from "../../conversations/agy-conversation-
 // personal CLI account. Mac development remains unaffected.
 if (process.platform === "linux" && process.env.NODE_ENV === "production") {
   const identity = os.userInfo();
-  if (identity.username !== "bridge" || process.getuid?.() === 0) {
-    throw Error("Linux Agent Bridge must run as the bridge service user (systemd User=bridge)");
+  if (identity.username !== "agent-bridge" || process.getuid?.() === 0) {
+    throw Error("Linux Agent Bridge must run as the agent-bridge service user (systemd User=agent-bridge)");
   }
   if (process.env.CHATGPT_OPENCODE_USER) {
-    throw Error("Unset CHATGPT_OPENCODE_USER: OpenCode must execute as the bridge service user");
+    throw Error("Unset CHATGPT_OPENCODE_USER: OpenCode must execute as the agent-bridge service user");
   }
 }
 
