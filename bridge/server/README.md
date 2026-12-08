@@ -2,7 +2,7 @@
 
 `agent-bridge-runtime.mjs` owns the HTTP listener, `/jobs` authorization, server startup, agent runtime wiring and the job root anchored to the original loader location. `http-helpers.mjs` owns protocol utilities; `http-route-composition.mjs` owns non-job ingress order.
 
-The stable systemd/LaunchAgent path `linear-agent-bridge/agent-bridge.mjs` is a thin import-only loader. The canonical runtime explicitly derives `PROJECT_DIR` from that loader's location so `linear-jobs/`, routing files and CLI agent scripts are not relocated. No duplicate server listener or state authority is permitted.
+For the ABR-119 Ubuntu deployment, the import-only loader is `/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs` and the dedicated locked runtime identity is `agent-bridge`. Mutable job-state is rooted at `/opt/state/services/agent-bridge/linear-agent-bridge`, not the immutable code tree. The stable systemd/LaunchAgent path `linear-agent-bridge/agent-bridge.mjs` is a thin import-only loader. The canonical runtime explicitly derives `PROJECT_DIR` from that loader's location so `linear-jobs/`, routing files and CLI agent scripts are not relocated. No duplicate server listener or state authority is permitted.
 
 ## Local-only MCP relay design exercise (ABR-94)
 
@@ -26,13 +26,13 @@ The managed flag also requires successful strict non-root sandbox probe, clean r
 
 The proposed root-owned client is loaded only through the existing opt-in Bridge feature after separately approved deployment. A Linux AF_UNIX service authenticates the exact systemd Bridge process rather than trusting the shared coding-agent uid. Neither the existing HTTP server nor its agent children obtain root credentials, database write roles or a generic privileged command. Source merge alone never activates the service. See [M14](../../docs/ABR59_M14_ACTIVATION.md).
 
-## ABR-59 M14 — immutable source / writable job-state split
+## ABR-59 M14 — immutable source / writable job-state split (historical layout)
 
 The `BRIDGE_RUNTIME_PROJECT_DIR` environment variable is reserved for the
 operator-owned systemd launcher. The Bridge imports reviewed JS from
-the immutable `/var/lib/bridge-runtime` Git release, while job-state files,
-agent workspaces, routing and CLIs continue using the previously
-existing writable `/home/bridge/agent-bridge/linear-agent-bridge` runtime.
+the historical immutable `/var/lib/bridge-runtime` Git release, while job-state files,
+agent workspaces, routing and CLIs used the previous writable
+`/home/bridge/agent-bridge/linear-agent-bridge` runtime. **ABR-119 supersedes both Ubuntu paths:** code is deployed under `/opt/services/agent-bridge` and mutable state under `/opt/state/services/agent-bridge/linear-agent-bridge`; its production user is `agent-bridge`.
 The override defaults to the source directory for existing development and
 legacy production launches and rejects relative, traversing and malformed
 paths. See [sealed deployment](../../docs/ABR59_M14_ACTIVATION.md).
