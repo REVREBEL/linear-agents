@@ -24,7 +24,7 @@ try{
     !/^[A-Za-z0-9_.:-]{1,128}$/.test(approvalId||'')||!stopped())throw deny();
   const user=serviceProperty('User');
   const uid=Number(execFileSync('/usr/bin/id',['-u',user],{encoding:'utf8',timeout:3000}).trim());
-  if(user!=='bridge'||!uid||process.getuid()!==uid)throw deny();
+  if(user!=='agent-bridge'||!uid||process.getuid()!==uid)throw deny();
   const b=await loadManagedSubmissionHost();
   const repo=realpathSync(serviceProperty('WorkingDirectory'));
   const expectedJobs=realpathSync(path.join(repo,'linear-agent-bridge','linear-jobs'));
