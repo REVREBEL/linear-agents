@@ -239,9 +239,10 @@ def _apply_host_changes(root, sources, targets, old_managed, previous, modified,
             os.chmod(name, 0o600)
             old.unlink()
             retired.append((old, name, metadata))
+            print(f"RETIRED: {old} (backup: {name})")
+        for old in old_managed.values():
             try:old.parent.rmdir()
             except OSError:pass
-            print(f"RETIRED: {old} (backup: {name})")
     return 0
 
 
