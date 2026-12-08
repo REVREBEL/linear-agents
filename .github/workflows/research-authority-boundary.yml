@@ -42,7 +42,7 @@ jobs:
           node-version: '26'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - name: Install pinned research schema dependencies
         run: python -m pip install --disable-pip-version-check 'PyYAML==6.0.2' 'jsonschema==4.23.0'
       - name: Reject research/context imports in executable Bridge sources
