@@ -14,7 +14,7 @@ case "$ACTION" in
     (( EUID == 0 )) || { echo "Root operator required" >&2; exit 1; }
     verify_shared_volta_runtime /opt/tools/volta agent-bridge
     [[ -x /opt/bin/node ]] || { echo "Missing shared Node" >&2; exit 1; }
-    [[ -f /var/lib/bridge-runtime/scripts/linux/launch-sealed-bridge.sh ]] ||
+    [[ -f /opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh ]] ||
       { echo "Missing immutable release launcher" >&2; exit 1; }
     [[ -d /opt/services/agent-bridge ]] ||
       { echo "Missing /opt/services/agent-bridge" >&2; exit 1; }
