@@ -29,6 +29,33 @@ class ContextCliTests(unittest.TestCase):
                 self.assertEqual(outcome.returncode, 0, outcome.stderr)
                 self.assertIn(text, outcome.stdout)
 
+    def test_named_depth_aliases_match_numeric_levels(self):
+        for named, numeric in (("touchpoint", "0"),
+                               ("contracts", "1"), ("full", "2")):
+            with self.subTest(level=named):
+                named_args = cli.build_parser().parse_args(
+                    ["--topic", "profiles", "--parent-depth", named,
+                     "--other-depth", named])
+                numeric_args = cli.build_parser().parse_args(
+                    ["--topic", "profiles", "--parent-depth", numeric,
+                     "--other-depth", numeric])
+                self.assertEqual(named_args.parent_depth, numeric_args.parent_depth)
+                self.assertEqual(named_args.other_depth, numeric_args.other_depth)
+        with self.assertRaisesRegex(SystemExit, "2"):
+            cli.build_parser().parse_args(["--depth", "unknown"])
+
+    def test_abr124_named_depths_render_same_as_numeric(self):
+        common = [sys.executable, str(SCRIPT), "--topic", "profiles"]
+        named = subprocess.run([*common, "--parent-depth", "full",
+                                "--other-depth", "touchpoint"],
+                               cwd=ROOT, capture_output=True, text=True)
+        numeric = subprocess.run([*common, "--parent-depth", "2",
+                                  "--other-depth", "0"],
+                                 cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(named.returncode, 0, named.stderr)
+        self.assertEqual(numeric.returncode, 0, numeric.stderr)
+        self.assertEqual(named.stdout, numeric.stdout)
+
     def test_validate_with_explicit_repo_root(self):
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), "--repo-root", str(ROOT), "validate"],
