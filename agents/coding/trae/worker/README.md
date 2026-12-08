@@ -15,3 +15,7 @@ npm run test:reliability
 ```
 
 Configuration flows through `agents/registry.json`, `scripts/with-env.sh` and `scripts/render-wrangler.mjs`. Never commit KV IDs, .env files, secrets or generated Wrangler files. Folder colocation does not authorize deploying, changing credentials, modifying the callback endpoints or restarting the Ubuntu bridge.
+
+## Delivery maintenance
+
+Set Worker DELIVERY_MODE to active to enable dispatch; paused (default) and disabled return 503 without scheduling retries and cancel alarms on invocation. Pending records remain intact until reactivation via a new authenticated webhook. Active processing archives expired or exhausted records under dead: after at most five attempts or 30 minutes, respects a one-minute circuit cooldown after upstream 5xx, and selects due records across all pages. Archived payloads are retained for operator review, not automatically replayed.

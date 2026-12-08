@@ -26,6 +26,7 @@
     },
   ],
   "vars": {
+    "DELIVERY_MODE": "paused",
     "SERVICE_NAME": "linear-${CHATGPT_CLI_PREFIX}-agent",
     "LINEAR_REDIRECT_URI": "https://linear-${CHATGPT_CLI_PREFIX}.${DOMAIN}/oauth/callback",
     "LINEAR_SCOPES": "read,write,app:assignable,app:mentionable",

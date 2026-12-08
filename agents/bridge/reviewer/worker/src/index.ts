@@ -8,6 +8,7 @@ import { getInstallation } from "../../../../../shared/oauth-installation";
 import { serveBridgeAccessToken } from "../../../../../shared/bridge-access-token";
 
 interface Env {
+  DELIVERY_MODE?: string;
   LINEAR_DATA: KVNamespace;
   DELIVERY_COORDINATOR: DurableObjectNamespace;
   LINEAR_CLIENT_ID: string;
@@ -221,6 +222,7 @@ export class DeliveryCoordinator extends DurableObject<Env> {
       this.ctx.storage,
       request,
       retry => handleLinearWebhook(retry, this.env, (key, work) => onceDeliveryActivity(this.ctx.storage, key, work)),
+      this.env.DELIVERY_MODE,
     ));
   }
 
@@ -228,6 +230,7 @@ export class DeliveryCoordinator extends DurableObject<Env> {
     return this.enqueue(() => retryPendingWebhooks(
       this.ctx.storage,
       retry => handleLinearWebhook(retry, this.env, (key, work) => onceDeliveryActivity(this.ctx.storage, key, work)),
+      this.env.DELIVERY_MODE,
     ));
   }
 }

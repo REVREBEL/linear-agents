@@ -69,11 +69,12 @@ function makeCoordinatorNamespace(workerModule, config) {
       async put(key, value) { records.set(key, value); },
       async delete(key) { records.delete(key); },
       async list(options = {}) {
-        const entries = [...records.entries()].filter(([key]) => key.startsWith(options.prefix || ""));
-        return new Map(entries.slice(0, options.limit ?? entries.length));
+        const entries = [...records.entries()].filter(([key]) => key.startsWith(options.prefix || "") && (!options.startAfter || key > options.startAfter));
+        return new Map(entries.sort(([a], [b]) => a.localeCompare(b)).slice(0, options.limit ?? entries.length));
       },
       async getAlarm() { return alarm; },
       async setAlarm(time) { alarm = time; },
+      async deleteAlarm() { alarm = null; },
     };
   }
   return {
@@ -98,6 +99,7 @@ function env(store) {
     LINEAR_SCOPES: "read",
     BRIDGE_URL: "https://bridge.test/jobs",
     BRIDGE_SHARED_SECRET: "shared",
+    DELIVERY_MODE: "active",
     SERVICE_NAME: "test-worker"
   };
 }
@@ -508,6 +510,9 @@ for (const agent of agents) {
         throw new Error("Unexpected external fetch: " + url);
       };
       // Reauthorization may take longer than the replay window; model a fresh Linear delivery.
+      const actor = [...config.DELIVERY_COORDINATOR.actors.values()][0];
+      await actor.ctx.storage.delete("delivery:circuit-until");
+      await new Promise(resolve => setTimeout(resolve, 2));
       request = await signedEvent("expired-token-" + agent);
       const accepted = await worker.fetch(request(), config, {});
       assert.equal(accepted.status, 200);
@@ -550,6 +555,11 @@ for (const agent of agents) {
       const failed = await worker.fetch(request(), config, {});
       assert.equal(failed.status, 503);
       assert.equal([...store.map.keys()].some(key => key.startsWith("webhook:")), false);
+      const actor = [...config.DELIVERY_COORDINATOR.actors.values()][0];
+      const storage = actor.ctx.storage;
+      const entry = [...storage.records.entries()].find(([key]) => key.startsWith("pending:"));
+      storage.records.set(entry[0], { ...entry[1], nextAttemptAt: Date.now() - 1 });
+      await storage.delete("delivery:circuit-until");
       const retried = await worker.fetch(request(), config, {});
       assert.equal(retried.status, 200);
       assert.equal(attempts, 2);
@@ -627,6 +637,7 @@ for (const agent of agents) {
       const entry = [...storage.records.entries()].find(([key]) => key.startsWith("pending:"));
       assert.ok(entry);
       storage.records.set(entry[0], { ...entry[1], nextAttemptAt: Date.now() - 1 });
+      await storage.delete("delivery:circuit-until");
       await actor.alarm();
       assert.equal(forwarded, 2);
       assert.equal([...storage.records.keys()].some(key => key.startsWith("pending:")), false);
@@ -903,6 +914,11 @@ test("chatgpt Phase 2: failed durable intake stays retryable, no KV claim or fak
     assert.equal(first.status,503);
     assert.equal((await first.json()).accepted,false);
     assert.equal([...store.map.keys()].some(k=>k.startsWith("webhook:")),false);
+    const actor=[...config.DELIVERY_COORDINATOR.actors.values()][0];
+    const storage=actor.ctx.storage;
+    const entry=[...storage.records.entries()].find(([key])=>key.startsWith("pending:"));
+    storage.records.set(entry[0], {...entry[1], nextAttemptAt: Date.now()-1});
+    await storage.delete("delivery:circuit-until");
     const second=await worker.default.fetch(source.request(),config,{});
     assert.equal(second.status,202);
     assert.equal(attempts,2);
@@ -970,4 +986,52 @@ test("chatgpt Phase 2: missing reviewer-only intake token refuses before OAuth a
     assert.equal(remoteCalls,0);
     assert.equal([...store.map.keys()].some(key=>key.startsWith("webhook:")),false);
   } finally {globalThis.fetch=previousFetch;}
+});
+
+test("coordinator: paused alarms stop without dispatch or data loss; bounded active retries archive", async () => {
+  const { coordinateWebhook, retryPendingWebhooks } = await import(deliveryUrl);
+  const worker = await loadWorker("mock");
+  const config = env(kv());
+  const ns = makeCoordinatorNamespace(worker, config);
+  ns.get("test");
+  const storage = ns.actors.get("test").ctx.storage;
+  const request = await signedEvent();
+  let attempts = 0;
+  const dispatch = async () => { attempts++; return new Response("offline", {status:503}); };
+  await coordinateWebhook(storage, request(), dispatch, "active");
+  assert.equal(attempts, 1);
+  await retryPendingWebhooks(storage, dispatch, "paused");
+  assert.equal(await storage.getAlarm(), null);
+  assert.equal(attempts, 1);
+  assert.equal([...storage.records.keys()].filter(k => k.startsWith("pending:")).length, 1);
+  for (let i=0; i<4; i++) {
+    const [key,item] = [...storage.records].find(([k]) => k.startsWith("pending:"));
+    await storage.put(key, {...item, nextAttemptAt: Date.now()-1});
+    await storage.delete("delivery:circuit-until");
+    await retryPendingWebhooks(storage, dispatch, "active");
+  }
+  assert.equal(attempts, 5);
+  assert.equal(await storage.getAlarm(), null);
+  assert.equal([...storage.records.keys()].filter(k => k.startsWith("dead:")).length, 1);
+  assert.equal((await coordinateWebhook(storage, request(), dispatch, "active")).status, 410);
+  assert.equal(attempts, 5);
+});
+
+test("coordinator: due records beyond first page are selected; old records archive without dispatch", async () => {
+  const { retryPendingWebhooks } = await import(deliveryUrl);
+  const worker = await loadWorker("mock");
+  const ns = makeCoordinatorNamespace(worker, env(kv()));
+  ns.get("test");
+  const storage = ns.actors.get("test").ctx.storage;
+  const now = Date.now();
+  const item = {url:"https://worker.test/webhook", body:"{}",headers:{}, attempts:0,createdAt:now,nextAttemptAt:now+60000};
+  for(let i=0;i<105;i++) await storage.put("pending:"+String(i).padStart(3,"0"),item);
+  await storage.put("pending:zzz",{...item,nextAttemptAt:now-1});
+  await storage.put("pending:old",{...item,createdAt:now-3600000});
+  let calls=0;
+  await retryPendingWebhooks(storage,async()=>{calls++;return new Response("ok")}, "active");
+  assert.equal(calls,1);
+  assert.equal(await storage.get("pending:zzz"),null);
+  assert.ok(await storage.get("dead:old"));
+  assert.ok(await storage.getAlarm() > now+1000);
 });
