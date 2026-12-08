@@ -44,6 +44,7 @@ test("sealed unit retains canonical identity and strips Bash startup hooks",()=>
   assert.match(unit,/\/usr\/bin\/bash \/opt\/services\/agent-bridge\/scripts\/linux\/launch-sealed-bridge\.sh/);
   assert.match(launcher,/EXPECTED_DATA_REAL=\/opt\/state\/services\/agent-bridge\/linear-agent-bridge/);
   assert.match(launcher,/\/usr\/bin\/realpath -e -- "\$DATA_DIR"/);
+  assert.match(launcher,/\[\[ "\$\(\/usr\/bin\/realpath -e -- "\$DATA_DIR"\)" == "\$EXPECTED_DATA_REAL" \]\] \|\| exit 1/);
   assert.match(launcher,/\/usr\/bin\/find "\$DATA_DIR\/linear-jobs\/job-state"/);
   assert.match(launcher,/-name state\.json -type f -print -quit/);
   assert.match(launcher,/SEALED_BRIDGE_PREFLIGHT=PASS/);
