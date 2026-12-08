@@ -36,7 +36,7 @@ test("P5.3 fail-closed: wrong systemd loader or account is rejected", async () =
     readFile: async file => {
       const source = await fs.readFile(file, "utf8");
       return path.basename(file) === "install-systemd.sh"
-        ? source.replace('User=${USER_NAME}', 'User=root') : source;
+        ? source.replace('verify_shared_volta_runtime /opt/tools/volta agent-bridge', 'verify_shared_volta_runtime /opt/tools/volta root') : source;
     },
   });
   assert.equal(failed.ok, false);
