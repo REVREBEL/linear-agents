@@ -14,7 +14,7 @@ Environment=VOLTA_HOME=/opt/tools/volta
 Environment=PATH=/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 # Noninteractive Bash would evaluate BASH_ENV before the launcher executes.
 # Strip untrusted shell startup hooks at the service boundary.
-ExecStart=/usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE /usr/bin/bash /var/lib/bridge-runtime/scripts/linux/launch-sealed-bridge.sh
+ExecStart=/usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE /usr/bin/bash /opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
