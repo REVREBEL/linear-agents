@@ -196,10 +196,12 @@ test("uncertain first response retains admission proof until reconciliation",asy
 test("completed local inbox cleanup is idempotent after a retained job replay",async()=>{
  const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"abr118-cleared-"));
- const file=path.join(dir,"previously-cleared.json");
+ const inbox=path.join(dir,".linear-agent","projects","project","inbox");
+ const file=path.join(inbox,"previously-cleared.json");
  try{
+  await fs.mkdir(inbox,{recursive:true});
   await fs.writeFile(file,"original");
-  await fs.chmod(dir,0o500);
+  await fs.chmod(inbox,0o500);
   const issueId="dcedfdda-3793-4c5f-aa63-703897e9618b";
   const req=Readable.from([Buffer.from(JSON.stringify({issueId}))]);
   req.method="POST";req.headers={authorization:"Bearer bridge-key"};
@@ -213,5 +215,5 @@ test("completed local inbox cleanup is idempotent after a retained job replay",a
   await route(req,res,{url:new URL("http://localhost/issue-completed")});
   assert.equal(res.code,200);assert.equal(res.body.cleaned,0);
   assert.equal(await fs.readFile(file,"utf8"),"original");
- }finally{await fs.chmod(dir,0o700);await fs.rm(dir,{recursive:true,force:true})}
+ }finally{await fs.chmod(inbox,0o700);await fs.rm(dir,{recursive:true,force:true})}
 });
