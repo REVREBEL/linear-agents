@@ -10,16 +10,16 @@ context:
 ---
 
 <!-- Managed source: templates/context/host-roots/global-tools/README.md -->
-# /opt/tools — shared general-purpose developer toolchains
+# /opt/tools/global-tools — reviewed shared toolchain inventory (documentation only)
 
 ## Owns
-General-purpose development and language tool installations used by authorized Ubuntu users, independent of agent account identities. The tool manager and reviewed provisioning configuration determine installed versions and binaries.
+This reviewed description of shared developer tools. Runtime executables and package-manager state are installed under `/opt/tools/`, **not** under this documentation-only path. The tool manager and reviewed provisioning configuration determine installed versions and binaries.
 
 ## Does not own
 Per-agent CLI configuration, sessions, caches and authentication (`/opt/tools/agents/`); Bridge-specific wrappers, skills and managed agent-context templates (`/opt/tools/agent-tools/`); or Git-reviewed agent and dispatch policies (`agents/`, `bridge/`, `jobs/`).
 
 ## Structure and dependencies
-Observed top-level directories include `volta/`, `bun/`, `uv/`, `cargo/`, `go/`, `npm/`, `pm2/`, `yarn/`, `venv/`, and `snap/`. These are shared toolchain locations, not agent identities.
+The canonical `/opt/tools/` runtime includes `volta/`, `bun/`, `uv/`, `cargo/`, `go/`, `npm/`, `pm2/`, `yarn/`, `venv/`, and `snap/`. These are shared toolchain locations, not agent identities.
 
 The reviewed staged CLI harness inventory uses `/opt/tools/volta` as its Node home and may reference shims such as `/opt/tools/volta/bin/codex`, `gemini`, and `kilo`. Existence of a binary is distinct from user authentication, adapter correctness, or Bridge launch permission.
 
@@ -29,7 +29,7 @@ No mandatory README context dependencies. Its context ID is `host.global-tools`;
 General tool installation and updates follow their respective package/tool manager policies. The Bridge must use the reviewed runtime executable and host authorization contract rather than treating the presence of a global binary as consent or evidence of dispatch readiness.
 
 ## Verification (read only)
-- `ls -ld /opt/tools /opt/tools/volta`
+- `ls -ld /opt/tools/global-tools /opt/tools /opt/tools/volta`
 - `ls -l /opt/tools/volta/bin`
 - `/opt/tools/volta/bin/node --version` when the executable is installed
 
