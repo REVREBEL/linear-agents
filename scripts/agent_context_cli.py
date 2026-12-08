@@ -50,6 +50,18 @@ def find_repo_root(explicit=None, *, cwd=None, environ=None):
     )
 
 
+def parse_depth(value):
+    """Accept both stable numeric depths and human-readable disclosure tiers."""
+    levels = {"touchpoint": 0, "contracts": 1, "full": 2,
+              "0": 0, "1": 1, "2": 2}
+    try:
+        return levels[value]
+    except KeyError as exc:
+        raise argparse.ArgumentTypeError(
+            "expected touchpoint, contracts, full, or 0, 1, 2"
+        ) from exc
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="agent-context",
@@ -73,12 +85,12 @@ def build_parser():
         "--allow-partial", action="store_true",
         help="explicitly report and omit only missing optional host READMEs",
     )
-    parser.add_argument("--depth", type=int, choices=(0, 1, 2), default=None,
-                        help="progressive disclosure: 0 ownership, 1 contracts, 2 full")
-    parser.add_argument("--parent-depth", type=int, choices=(0, 1, 2), default=None,
-                        help="depth for directly selected documents")
-    parser.add_argument("--other-depth", type=int, choices=(0, 1, 2), default=None,
-                        help="depth for required dependency documents")
+    parser.add_argument("--depth", type=parse_depth, choices=(0, 1, 2), default=None,
+                        help="progressive disclosure: 0/touchpoint, 1/contracts, 2/full")
+    parser.add_argument("--parent-depth", type=parse_depth, choices=(0, 1, 2), default=None,
+                        help="depth for selected documents (touchpoint/contracts/full or 0/1/2)")
+    parser.add_argument("--other-depth", type=parse_depth, choices=(0, 1, 2), default=None,
+                        help="depth for required dependencies (touchpoint/contracts/full or 0/1/2)")
     parser.add_argument("--depth-by-type", metavar="repo=N,host=N", default=None,
                         help="per-type depth overrides, e.g. repo=2,host=0")
     parser.add_argument(

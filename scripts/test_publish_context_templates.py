@@ -27,7 +27,7 @@ class TemplatePublisherTests(unittest.TestCase):
 
     def test_git_sources_are_versioned_and_complete(self):
         self.assertGreaterEqual(len(self.files), 16)
-        self.assertEqual(len(publisher.REQUIRED), 16)
+        self.assertEqual(len(publisher.REQUIRED), 28)
         self.assertTrue(publisher.REQUIRED.issubset(self.files))
         self.assertEqual(len(self.expected["sourceCommit"]), 40)
         self.assertEqual(self.expected["templateSet"], "agent-context")
