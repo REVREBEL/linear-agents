@@ -15,6 +15,9 @@ readonly EXPECTED_DATA_REAL=/opt/state/services/agent-bridge/linear-agent-bridge
 [[ -d "$DATA_DIR/linear-jobs/job-state" ]] || exit 1
 # Before any new job is admitted, prove we retained the old durable ledger.
 [[ -n "$(/usr/bin/find "$DATA_DIR/linear-jobs/job-state" -mindepth 2 -maxdepth 2   -name state.json -type f -print -quit)" ]] || exit 1
+# Run as the final non-root service identity: no unreadable or unwritable ledger
+# record may be accepted, even when an existing state.json passes -type f.
+[[ -z "$(/usr/bin/find "$DATA_DIR/linear-jobs/job-state" -type f -name state.json \( ! -readable -o ! -writable \) -print -quit)" ]] || exit 1
 # Require a root-owned compatible system binary; do not execute the
 # bridge-writable shared Volta shim through PATH.
 [[ -x /usr/bin/node && ! -L /usr/bin/node ]] || exit 1
