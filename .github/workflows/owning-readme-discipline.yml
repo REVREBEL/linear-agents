@@ -2,6 +2,15 @@ name: Owning README Discipline
 
 on:
   workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Base commit SHA
+        required: true
+        type: string
+      head_sha:
+        description: Head commit SHA
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +32,6 @@ jobs:
         run: python scripts/test_pr_readme_updates.py
       - name: Check effective PR changes and nearest tracked README owners
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_SHA: ${{ inputs.base_sha }}
+          PR_HEAD_SHA: ${{ inputs.head_sha }}
         run: python scripts/check-pr-readme-updates.py --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA"
