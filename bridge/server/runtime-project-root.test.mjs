@@ -34,14 +34,19 @@ test("sealed executable and handoff paths never resolve through writable runtime
   // The shortcut does not need the Bridge's authentication environment.
   assert.doesNotMatch(source,/cwd: path\.resolve\(PROJECT_DIR, "\.\."\), env: process\.env/);
   assert.match(source,/identity\.username !== "agent-bridge"/);
+  assert.match(source,/systemd-notify/);
+  assert.match(source,/--pid=\$\{process\.pid\}/);
+  assert.match(source,/delete process\.env\.NOTIFY_SOCKET/);
 });
 
 test("sealed unit retains canonical identity and strips Bash startup hooks",()=>{
   const unit=readFileSync(fileURLToPath(new URL("../../scripts/linux/systemd/agent-bridge.service",import.meta.url)),"utf8");
   const launcher=readFileSync(fileURLToPath(new URL("../../scripts/linux/launch-sealed-bridge.sh",import.meta.url)),"utf8");
-  assert.match(unit,/^User=agent-bridge$/m);
-  assert.match(unit,/^ExecStart=\/usr\/bin\/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS/m);
-  assert.match(unit,/\/usr\/bin\/bash \/opt\/services\/agent-bridge\/scripts\/linux\/launch-sealed-bridge\.sh/);
+  assert.match(unit,/^User=root$/m);
+  assert.match(unit,/^Type=notify$/m);
+  assert.match(unit,/^NotifyAccess=all$/m);
+  assert.match(unit,/^ExecStart=\/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
+  assert.match(unit,/^KeyringMode=private$/m);
   assert.match(launcher,/EXPECTED_DATA_REAL=\/opt\/state\/services\/agent-bridge\/linear-agent-bridge/);
   assert.match(launcher,/\/usr\/bin\/realpath -e -- "\$DATA_DIR"/);
   assert.match(launcher,/\[\[ "\$\(\/usr\/bin\/realpath -e -- "\$DATA_DIR"\)" == "\$EXPECTED_DATA_REAL" \]\] \|\| exit 1/);
