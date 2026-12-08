@@ -67,8 +67,10 @@ class StrictGateTests(unittest.TestCase):
 
     def test_release_or_missing_policy_blocks_readiness(self):
         manifest={"releaseSha":"a"*40,"bridge":{
-          "entrypoint":"/var/lib/bridge-runtime/linear-agent-bridge/agent-bridge.mjs",
+          "entrypoint":"/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs",
           "releaseSha":"b"*40},"sourceCheckouts":{}}
+        rejected = dict(manifest, bridge=dict(manifest["bridge"], entrypoint="/var/lib/bridge-runtime/linear-agent-bridge/agent-bridge.mjs"))
+        self.assertFalse(checks.release_matches(rejected))
         with patch.object(checks,"reviewed_checkout",return_value=False):
             self.assertFalse(checks.release_matches(manifest))
 
