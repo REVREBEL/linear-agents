@@ -63,3 +63,52 @@ def admitted_job(manifest, record):
                  task.get("agentSessionId") == ledger.get("agentSessionId")))
     except (OSError, ValueError, TypeError, KeyError, UnicodeError, json.JSONDecodeError):
         return False
+
+def admitted_receiver(manifest, key, scope):
+    """Authenticate a new receiver independently of a pinned source approval.
+
+    The receiving delivery must already have its own canonical queued task
+    and ledger record. Only its four-part identity may authorize a read;
+    source PR, receipt and signing authorization remain exclusively pinned
+    to the original memory-producing job.
+    """
+    try:
+        if (manifest.get("ledgerRoot") != LEDGER or
+                not isinstance(key, str) or not 1 <= len(key) <= 256 or
+                not isinstance(scope, dict) or
+                set(scope) != {"tenantId", "agentId", "repositoryId", "issueId"}):
+            return False
+        roots = [root for root, repo in manifest["repositories"].items()
+                 if repo == scope["repositoryId"]]
+        if not roots:
+            return False
+        filename = pathlib.Path(LEDGER) / hashlib.sha256(key.encode()).hexdigest() / "state.json"
+        state = regular_json(str(filename))
+        if (not isinstance(state, dict) or state.get("key") != key or
+                state.get("agent") != scope["agentId"] or
+                state.get("issueId") != scope["issueId"] or
+                state.get("repositoryRoot") not in roots or
+                state.get("state") not in ADMITTED or
+                key != state["agent"] + ":" + state.get("deliveryId", "") or
+                not isinstance(state.get("jobId"), str) or
+                not state["jobId"]):
+            return False
+        task_path = state.get("taskFile")
+        root = state["repositoryRoot"]
+        if (not isinstance(task_path, str) or
+                not task_path.startswith(root + "/.linear-agent/projects/") or
+                not task_path.endswith(".json") or
+                os.path.normpath(task_path) != task_path or
+                "/../" in task_path):
+            return False
+        task = regular_json(task_path)
+        if not isinstance(task, dict):
+            return False
+        issue = task.get("issueMetadata") or {}
+        return (task.get("organizationId") == scope["tenantId"] and
+                (task.get("issueId") or issue.get("id")) == scope["issueId"] and
+                (task.get("agentSessionId") is None or
+                 task.get("agentSessionId") == state.get("agentSessionId")))
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError,
+            json.JSONDecodeError):
+        return False

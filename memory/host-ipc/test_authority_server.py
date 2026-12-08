@@ -11,9 +11,10 @@ SOURCE = pathlib.Path(__file__).with_name("authority-server.py")
 spec = importlib.util.spec_from_file_location("authority_server", SOURCE)
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
-from admission import admitted_job
+from admission import admitted_job, admitted_receiver
 from integrity import reviewed_checkout, trusted_tree, trusted_release_file
 server.admitted_job = admitted_job
+server.admitted_receiver = admitted_receiver
 server.reviewed_checkout = reviewed_checkout
 server.trusted_tree = trusted_tree
 server.trusted_release_file = trusted_release_file
@@ -79,6 +80,11 @@ class AuthorizationTests(unittest.TestCase):
         self.admission_patch = patch.object(server, "admitted_job", return_value=True)
         self.admission_patch.start()
         self.addCleanup(self.admission_patch.stop)
+        self.receiver_patch = patch.object(server, "admitted_receiver",
+            side_effect=lambda config, key, scope: key == "qwen:delivery-id" and
+            scope == config["jobs"][0]["trustedJob"]["scope"])
+        self.receiver_patch.start()
+        self.addCleanup(self.receiver_patch.stop)
 
     def test_recall_limited_to_exact_pinned_job_and_four_dimensions(self):
         work_calls = []
@@ -143,6 +149,34 @@ class AuthorizationTests(unittest.TestCase):
                     server.dispatch({**request,key:value}, self.config,
                                     worker=verified_worker, manifest_digest="b" * 64)
         self.assertEqual(len(calls), 1)
+
+    def test_followon_receiver_requires_real_admission_and_exact_source_scope(self):
+        request = {"op":"recall", "tenantId":"workspace", "agentId":"qwen",
+                   "repositoryRoot":"/opt/services/agent-bridge", "issueId": ISSUE,
+                   "jobKey":"qwen:second-session"}
+        called=[]
+        with patch.object(server, "admitted_receiver",
+                          side_effect=lambda config,key,scope:
+                          key=="qwen:second-session" and
+                          scope==self.config["jobs"][0]["trustedJob"]["scope"]):
+            result=server.dispatch(request,self.config,
+                worker=lambda *args: called.append(args) or
+                  {"trust":"untrusted-reference-only","entries":[{"sourcePath":"pinned"}]},
+                manifest_digest="c"*64)
+        self.assertTrue(result["ok"])
+        self.assertEqual(called,[("recall","qwen:delivery-id",8,"c"*64)])
+        with patch.object(server, "admitted_receiver",return_value=False):
+            with self.assertRaises(server.Refused):
+                server.dispatch(request,self.config,
+                    worker=lambda *args: self.fail("unadmitted receiver must not reach worker"),
+                    manifest_digest="c"*64)
+        for name,value in (("agentId","other"),("tenantId","other"),
+                           ("issueId","ABR-60"),("repositoryRoot","/tmp/foreign")):
+            with self.subTest(name=name),patch.object(server,"admitted_receiver",return_value=True):
+                with self.assertRaises(server.Refused):
+                    server.dispatch({**request,name:value},self.config,
+                        worker=lambda *args:self.fail("foreign scope reached worker"),
+                        manifest_digest="c"*64)
 
     def test_repo_mapping_independently_pinned(self):
         self.assertEqual(server.dispatch({"op": "repo",

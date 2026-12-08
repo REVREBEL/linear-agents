@@ -43,6 +43,26 @@ class AdmissionTests(unittest.TestCase):
     def save(self):
         self.statefile.write_text(json.dumps(self.state))
 
+    def test_followon_receiver_has_its_own_canonical_admission(self):
+        scope=self.scope
+        self.assertTrue(admission.admitted_receiver(self.manifest,self.jobkey,scope))
+        self.assertFalse(admission.admitted_receiver(self.manifest,"qwen:unknown",scope))
+        for name,value in (("tenantId","foreign"),("agentId","chatgpt"),
+                           ("repositoryId","other/repo"),("issueId","ABR-60")):
+            with self.subTest(field=name):
+                self.assertFalse(admission.admitted_receiver(
+                    self.manifest,self.jobkey,{**scope,name:value}))
+        for field,value in (("state","failed"),("issueId","ABR-60"),
+                            ("repositoryRoot","/tmp/foreign"),("deliveryId","forged")):
+            with self.subTest(field=field):
+                original=self.state[field]
+                self.state[field]=value;self.save()
+                self.assertFalse(admission.admitted_receiver(self.manifest,self.jobkey,scope))
+                self.state[field]=original;self.save()
+        self.task.write_text(json.dumps({"organizationId":"foreign",
+                                         "issueId":"ABR-59","agentSessionId":"session"}))
+        self.assertFalse(admission.admitted_receiver(self.manifest,self.jobkey,scope))
+
     def test_real_admitted_job_and_foreign_agent_or_failed_job(self):
         self.assertTrue(admission.admitted_job(self.manifest,self.record))
         for attr,value in [("agent","other"),("state","failed"),("jobId","foreign"),
