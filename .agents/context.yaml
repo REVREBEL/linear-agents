@@ -8,15 +8,15 @@ roots:
     required: true
   host-agents:
     environment: AGENT_CONTEXT_AGENTS_ROOT
-    default: /opt/agents
+    default: /opt/tools/agents
     required: false
   host-agent-tools:
     environment: AGENT_CONTEXT_AGENT_TOOLS_ROOT
-    default: /opt/agent-tools
+    default: /opt/tools/agent-tools
     required: false
   host-global-tools:
     environment: AGENT_CONTEXT_GLOBAL_TOOLS_ROOT
-    default: /opt/global-tools
+    default: /opt/tools/global-tools
     required: false
   host-bin:
     environment: AGENT_CONTEXT_BIN_ROOT
@@ -52,7 +52,7 @@ roots:
     required: false
   host-docker:
     environment: AGENT_CONTEXT_DOCKER_ROOT
-    default: /opt/docker
+    default: /opt/config/docker-reference
     required: false
   host-backup:
     environment: AGENT_CONTEXT_BACKUP_ROOT
@@ -60,7 +60,7 @@ roots:
     required: false
   host-scripts:
     environment: AGENT_CONTEXT_SCRIPTS_ROOT
-    default: /opt/scripts
+    default: /opt/tools/scripts
     required: false
 documents:
   repo.bootstrap:
