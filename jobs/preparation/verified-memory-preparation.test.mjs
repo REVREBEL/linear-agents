@@ -52,3 +52,41 @@ test("disabled, failed or oversized reference never modifies prompt or stops dis
     assert.equal(out.routedJob.payload.data.promptContext,"Fix the coding issue.");
   }
 }));
+
+test("scoped factory and recovery contexts survive optional recall outcomes",async()=>fixture(async({deps})=>{
+ const crypto=await import("node:crypto");
+ const {factoryBrainScopeKey}=await import("../../memory/factory-brain.mjs");
+ const root=deps.route.repositoryRoot;
+ const folder=path.join(root,".linear-agent");
+ await fs.mkdir(folder,{recursive:true,mode:0o700});
+ const brain={schemaVersion:1,revision:1,tenantId:"tenant",agentId:"qwen",
+  repositoryRoot:root,updatedAt:"2025-01-01T00:00:00Z",expiresAt:"2099-01-01T00:00:00Z",
+  invariants:[{id:"fact",source:"reviewed",text:"factory context"}]};
+ const bytes=JSON.stringify(brain);
+ await fs.writeFile(path.join(folder,"factory-brain.json"),bytes,{mode:0o600});
+ const key=factoryBrainScopeKey({tenantId:"tenant",agentId:"qwen",repositoryRoot:root});
+ const saved=process.env.FACTORY_BRAIN_APPROVALS_JSON;
+ process.env.FACTORY_BRAIN_APPROVALS_JSON=JSON.stringify({[key]:crypto.createHash("sha256").update(bytes).digest("hex")});
+ deps.activeTaskMemory={async update(root,issue,fn){return fn({tenantId:"tenant",agentId:"qwen",repositoryRoot:root,issueId:issue,lastJobKey:"qwen:prior",nextAction:"resume checkpoint"});}};
+ try{
+  for(const mode of ["disabled","success","failure","write-failure"]){
+   const pending=path.join(root,".linear-agent/projects/project/inbox/task-1.json.memory-pending");
+   const hook=mode==="disabled"?undefined:async()=>{
+    if(mode==="failure")throw Error("unavailable");
+    if(mode==="write-failure")await fs.mkdir(pending);
+    return "verified reference";
+   };
+   const out=await prepareLocalAgentTask({...deps,loadVerifiedMemoryReference:hook});
+   const prompt=out.routedJob.payload.data.promptContext;
+   assert.match(prompt,/factory context/);
+   assert.match(prompt,/resume checkpoint/);
+   assert.match(prompt,/Fix the coding issue/);
+   assert.equal(prompt.includes("verified reference"),mode==="success");
+   assert.equal(JSON.parse(await fs.readFile(out.filename,"utf8")).payload.data.promptContext,prompt);
+   if(mode==="write-failure")await fs.rm(pending,{recursive:true,force:true});
+  }
+ }finally{
+  if(saved===undefined)delete process.env.FACTORY_BRAIN_APPROVALS_JSON;
+  else process.env.FACTORY_BRAIN_APPROVALS_JSON=saved;
+ }
+}));
