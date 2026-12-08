@@ -2,7 +2,7 @@
 # Operator-owned startup: immutable code, mutable task data.
 set -euo pipefail
 umask 077
-readonly CODE_FILE=/var/lib/bridge-runtime/linear-agent-bridge/agent-bridge.mjs
+readonly CODE_FILE=/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs
 readonly DATA_DIR=/opt/state/services/agent-bridge/linear-agent-bridge
 # The long-lived job-state lives behind a host symlink. Pin the underlying
 # real directory so a replaced link or an empty checkout cannot re-admit jobs.
