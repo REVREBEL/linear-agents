@@ -4,7 +4,15 @@
 
 The canonical immutable Bridge release now lives in `/opt/services/agent-bridge/`,
 with `/opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh` as the
-reviewed launcher. The production worker runs under the locked `agent-bridge`
+reviewed launcher. The root-owned 1Password bootstrap resolver executes
+`/opt/bin/op-env -- /opt/bin/op-service-exec agent-bridge -- /opt/bin/bridge-run`.
+The resolver strips the Service Account token before launching the Node worker.
+The `Type=notify` unit waits until the non-root listener publishes its PID;
+`systemd MainPID` is then the worker, not the resolver. The worker has
+`NoNewPrivs=1` even though the short-lived bootstrap begins with privileges
+needed to read root-only 1Password credentials.
+
+The production worker runs under the locked `agent-bridge`
 account, and its durable ledger lives in
 `/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs`.
 `install-systemd.sh` must validate this same launcher path.
