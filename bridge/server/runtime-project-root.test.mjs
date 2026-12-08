@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {resolveBridgeProjectDirectory} from "./runtime-project-root.mjs";
 
-const code="/var/lib/bridge-runtime/linear-agent-bridge";
+const code="/opt/services/agent-bridge/linear-agent-bridge";
 const data="/home/bridge/agent-bridge/linear-agent-bridge";
 test("sealed source path stays separate from operator-owned runtime data",()=>{
   assert.equal(resolveBridgeProjectDirectory(code),code);
@@ -33,19 +33,21 @@ test("sealed executable and handoff paths never resolve through writable runtime
   assert.doesNotMatch(source,/path\.resolve\(PROJECT_DIR, "\.\.\/scripts\/chatgpt-shortcuts\/handoff\.mjs"\)/);
   // The shortcut does not need the Bridge's authentication environment.
   assert.doesNotMatch(source,/cwd: path\.resolve\(PROJECT_DIR, "\.\."\), env: process\.env/);
+  assert.match(source,/identity\.username !== "agent-bridge"/);
 });
 
 test("sealed unit retains canonical identity and strips Bash startup hooks",()=>{
   const unit=readFileSync(fileURLToPath(new URL("../../scripts/linux/systemd/agent-bridge.service",import.meta.url)),"utf8");
   const launcher=readFileSync(fileURLToPath(new URL("../../scripts/linux/launch-sealed-bridge.sh",import.meta.url)),"utf8");
+  assert.match(unit,/^User=agent-bridge$/m);
   assert.match(unit,/^ExecStart=\/usr\/bin\/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS/m);
-  assert.match(unit,/\/usr\/bin\/bash \/var\/lib\/bridge-runtime\/scripts\/linux\/launch-sealed-bridge\.sh/);
-  assert.match(launcher,/EXPECTED_DATA_REAL=\/opt\/workspaces\/linear-agents\/linear-agent-bridge/);
+  assert.match(unit,/\/usr\/bin\/bash \/opt\/services\/agent-bridge\/scripts\/linux\/launch-sealed-bridge\.sh/);
+  assert.match(launcher,/EXPECTED_DATA_REAL=\/opt\/state\/services\/agent-bridge\/linear-agent-bridge/);
   assert.match(launcher,/\/usr\/bin\/realpath -e -- "\$DATA_DIR"/);
   assert.match(launcher,/\/usr\/bin\/find "\$DATA_DIR\/linear-jobs\/job-state"/);
   assert.match(launcher,/-name state\.json -type f -print -quit/);
   assert.match(launcher,/SEALED_BRIDGE_PREFLIGHT=PASS/);
-  assert.match(launcher,/exec \/usr\/bin\/node "\$CODE_FILE"/);
+  assert.match(launcher,/exec \/opt\/bin\/node "\$CODE_FILE"/);
 });
 test("M14 CI covers canonical Bridge source in both PR and main push",()=>{
   const workflow=readFileSync(fileURLToPath(new URL("../../.github/workflows/memory-authority-m14.yml",import.meta.url)),"utf8");
