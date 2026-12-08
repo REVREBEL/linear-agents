@@ -130,6 +130,32 @@ class HostRootReadmeTests(unittest.TestCase):
         self.assertEqual(first.read_bytes(), original)
         self.assertFalse((self.root / "tools" / "agent-tools" / "README.md").exists())
 
+
+    def test_failure_during_retirement_restores_earlier_legacy_readmes(self):
+        legacy = []
+        for folder in ("agents", "agent-tools"):
+            directory = self.root / folder
+            directory.mkdir()
+            item = directory / "README.md"
+            item.write_bytes(self.sources[folder])
+            item.chmod(0o640)
+            legacy.append(item)
+        copy = reconcile.shutil.copy2
+        calls = [0]
+        def fail_second(source, target, *args, **kwargs):
+            if Path(source) in legacy:
+                calls[0] += 1
+                if calls[0] == 2:
+                    raise OSError("injected retirement failure")
+            return copy(source, target, *args, **kwargs)
+        with mock.patch.object(reconcile.shutil, "copy2", side_effect=fail_second):
+            with self.assertRaisesRegex(OSError, "injected retirement failure"):
+                reconcile.install_host(self.root, self.sources)
+        for folder, item in zip(("agents", "agent-tools"), legacy):
+            self.assertEqual(item.read_bytes(), self.sources[folder])
+            self.assertEqual(item.stat().st_mode & 0o777, 0o640)
+        self.assertFalse((self.root / "tools/agents/README.md").exists())
+
     def test_does_not_touch_neighboring_runtime_files(self):
         sentinel = self.root / reconcile.CANONICAL_FOLDERS["agents"] / "private-runtime-sentinel"
         sentinel.write_text("keep this unchanged")
