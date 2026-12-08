@@ -87,6 +87,7 @@ export async function prepareLocalAgentTask({
     const approvedDigest = approvedFactoryBrainDigest(brainScope,
       process.env.FACTORY_BRAIN_APPROVALS_JSON || "");
     const factoryBrain = await loadFactoryBrain({ ...brainScope, approvedDigest });
+    const basePrompt = [factoryBrain, recovery, originalTask].filter(Boolean).join("\n\n");
     // Persist canonical admission evidence before requesting scoped recall.
     // The root authority independently checks this exact receiving job and
     // its original task; neither an unclaimed delivery nor a caller-supplied
@@ -103,7 +104,7 @@ export async function prepareLocalAgentTask({
       completionUrl: job.completionUrl,
       payload: {
         data: {
-          promptContext: originalTask,
+          promptContext: basePrompt,
           agentSessionId: job.agentSessionId ?? job.payload?.data?.agentSessionId,
           completionUrl: job.completionUrl ?? job.payload?.data?.completionUrl,
         },
@@ -147,7 +148,7 @@ export async function prepareLocalAgentTask({
     if (verifiedMemoryReference) {
       const replacement = filename + ".memory-pending";
       try {
-        routedJob.payload.data.promptContext = verifiedMemoryReference + "\n\n" + originalTask;
+        routedJob.payload.data.promptContext = [factoryBrain, recovery, verifiedMemoryReference, originalTask].filter(Boolean).join("\n\n");
         await fs.writeFile(replacement, JSON.stringify({
         ...routedJob, resolvedRouting: {
           repositoryRoot: route.repositoryRoot, projectScope: route.projectScope,
@@ -161,7 +162,7 @@ export async function prepareLocalAgentTask({
         }, null, 2), {mode: 0o600});
         await fs.rename(replacement, filename);
       } catch {
-        routedJob.payload.data.promptContext = originalTask;
+        routedJob.payload.data.promptContext = basePrompt;
         await fs.unlink(replacement).catch(() => {});
         logger.warn?.("[verified memory] optional reference write unavailable");
       }
