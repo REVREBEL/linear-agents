@@ -64,7 +64,7 @@ test("Linux print-only installers work before production directory exists and qu
       assert.match(result.stdout, /^User=root$/m);
       assert.match(result.stdout, /^Type=notify$/m);
       assert.match(result.stdout, /^NotifyAccess=all$/m);
-      assert.match(result.stdout, /^ExecStart=\/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
+      assert.match(result.stdout, /^ExecStart=\/usr\/bin\/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE \/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
       assert.match(result.stdout, /^WorkingDirectory=\/opt\/services\/agent-bridge$/m);
       assert.match(result.stdout, /op-service-exec agent-bridge/);
     } else {
