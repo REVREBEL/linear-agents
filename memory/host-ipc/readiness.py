@@ -140,9 +140,9 @@ def release_matches(manifest, run=subprocess.run):
         return False
     bridge = manifest.get("bridge", {})
     entry = bridge.get("entrypoint")
-    if not isinstance(entry, str) or not entry.startswith("/var/lib/bridge-runtime/"):
+    if not isinstance(entry, str) or not entry.startswith("/opt/services/agent-bridge/"):
         return False
-    if not protected_file(entry) or not reviewed_checkout("/var/lib/bridge-runtime",
+    if not protected_file(entry) or not reviewed_checkout("/opt/services/agent-bridge",
                                                          bridge.get("releaseSha")):
         return False
     for source in manifest.get("sourceCheckouts", {}).values():

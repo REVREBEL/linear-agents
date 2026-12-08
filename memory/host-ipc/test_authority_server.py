@@ -20,7 +20,7 @@ server.trusted_release_file = trusted_release_file
 server.intent = types.SimpleNamespace(read=lambda key: None)
 ISSUE = "ABR-59"
 REPO = "REVREBEL/linear-agents"
-ENTRYPOINT = "/var/lib/bridge-runtime/linear-agent-bridge/agent-bridge.mjs"
+ENTRYPOINT = "/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs"
 
 
 def fixture():
@@ -56,6 +56,7 @@ class ManifestTests(unittest.TestCase):
             lambda m: m.update(activation=False),
             lambda m: m.update(releaseSha="unknown"),
             lambda m: m["bridge"].update(entrypoint="/opt/services/agent-bridge/main.mjs"),
+            lambda m: m["bridge"].update(entrypoint="/var/lib/bridge-runtime/linear-agent-bridge/agent-bridge.mjs"),
             lambda m: m["bridge"].update(startTicks="5\n"),
             lambda m: m["repositories"].update({"relative": REPO}),
             lambda m: m["repositories"].update({"/tmp/foreign": "bad repo"}),

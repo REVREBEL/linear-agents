@@ -37,7 +37,7 @@ import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import { createJobStore } from "../../jobs/persistence/job-store.mjs";
 import { createSessionQueue } from "../../conversations/agy-session-queue.mjs";
@@ -48,11 +48,11 @@ import { recordResumedConversation } from "../../conversations/agy-conversation-
 // personal CLI account. Mac development remains unaffected.
 if (process.platform === "linux" && process.env.NODE_ENV === "production") {
   const identity = os.userInfo();
-  if (identity.username !== "bridge" || process.getuid?.() === 0) {
-    throw Error("Linux Agent Bridge must run as the bridge service user (systemd User=bridge)");
+  if (identity.username !== "agent-bridge" || process.getuid?.() === 0) {
+    throw Error("Linux Agent Bridge must run as the agent-bridge service user (systemd User=agent-bridge)");
   }
   if (process.env.CHATGPT_OPENCODE_USER) {
-    throw Error("Unset CHATGPT_OPENCODE_USER: OpenCode must execute as the bridge service user");
+    throw Error("Unset CHATGPT_OPENCODE_USER: OpenCode must execute as the agent-bridge service user");
   }
 }
 
@@ -450,6 +450,22 @@ const server = http.createServer(async (request, response) => {
 });
 
 server.listen(PORT, HOST, () => {
+  // systemd's root-owned 1Password resolver is not the authenticated Bridge
+  // process. Publish the actual non-root listener PID only after bind succeeds.
+  if (process.platform === "linux" && process.env.NOTIFY_SOCKET) {
+    try {
+      execFileSync("/usr/bin/systemd-notify", ["--ready", `--pid=${process.pid}`], {
+        env: { NOTIFY_SOCKET: process.env.NOTIFY_SOCKET, PATH: "/usr/bin:/bin" },
+        timeout: 3000, stdio: "ignore",
+      });
+    } catch {
+      console.error("Bridge systemd worker PID notification failed");
+      process.exit(1);
+    } finally {
+      // Agent children cannot reuse the parent service readiness socket.
+      delete process.env.NOTIFY_SOCKET;
+    }
+  }
   console.log(`Local Linear agent router listening on http://${HOST}:${PORT}`);
   console.log(`Antigravity host: ${ANTIGRAVITY_HOST}`);
   console.log(`ChatGPT host: ${CHATGPT_HOST}`);

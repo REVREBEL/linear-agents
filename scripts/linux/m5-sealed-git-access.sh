@@ -5,10 +5,10 @@ set -euo pipefail
 mode='--check'
 if [[ -n "${1:-}" ]]; then mode="$1"; fi
 [[ "$mode" == "--check" || "$mode" == "--apply" ]] || exit 2
-ROOT=/var/lib/bridge-runtime
+ROOT=/opt/services/agent-bridge
 INDEX="$ROOT/.git/index"
 [[ "$(id -u)" == 0 ]] || { echo 'root operator required' >&2; exit 1; }
-for path in / /var /var/lib "$ROOT" "$ROOT/.git"; do
+for path in / /opt /opt/services "$ROOT" "$ROOT/.git"; do
   [[ -d "$path" && ! -L "$path" && "$(stat -c %u "$path")" == 0 ]] || exit 1
   [[ "$(( 8#$(stat -c %a "$path") & 0022 ))" == 0 ]] || exit 1
 done

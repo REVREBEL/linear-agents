@@ -4,22 +4,24 @@ Wants=network-online.target
 After=network-online.target postgresql.service op-connect.service
 
 [Service]
-Type=simple
-User=agent-bridge
-Group=agent-bridge
+Type=notify
+NotifyAccess=all
+User=root
+Group=root
+# Root bootstrap only. /opt/bin/op-service-exec drops to agent-bridge and applies NNP.
 WorkingDirectory=/opt/services/agent-bridge
-EnvironmentFile=/opt/secrets/agent-bridge.env
 Environment=HOME=/opt/state/services/agent-bridge
 Environment=VOLTA_HOME=/opt/tools/volta
 Environment=PATH=/opt/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 # Noninteractive Bash would evaluate BASH_ENV before the launcher executes.
 # Strip untrusted shell startup hooks at the service boundary.
-ExecStart=/usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE /usr/bin/bash /var/lib/bridge-runtime/scripts/linux/launch-sealed-bridge.sh
+ExecStart=/usr/bin/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE /opt/bin/op-env -- /opt/bin/op-service-exec agent-bridge -- /opt/bin/bridge-run
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
 UMask=0077
-NoNewPrivileges=true
+NoNewPrivileges=false
+KeyringMode=private
 PrivateTmp=true
 PrivateDevices=true
 ProtectSystem=strict

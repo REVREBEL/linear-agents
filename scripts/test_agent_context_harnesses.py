@@ -147,7 +147,7 @@ class SharedHarnessContextTests(unittest.TestCase):
     def test_validation_command_is_independent_of_host_profiles(self):
         result = self.invoke("validate")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("13 source-backed README contracts", result.stdout)
+        self.assertIn("24 source-backed README contracts", result.stdout)
 
 
 if __name__ == "__main__":

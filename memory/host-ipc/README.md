@@ -91,3 +91,17 @@ scope and PostgreSQL RLS. An `intent` in `queued`, `running` or `reconcile`
 remains denied. A changed digest never authorizes another memory write:
 duplicate completion scheduling stays bound to the original digest and
 the native journal's one-shot commit/confirmed markers.
+
+## ABR-119 immutable Bridge migration gate
+
+The memory authority must pin the reviewed immutable Bridge Git checkout at
+`/opt/services/agent-bridge`. The accepted manifest must refer to the exact
+`/opt/services/agent-bridge/linear-agent-bridge/agent-bridge.mjs` entrypoint,
+its reviewed commit SHA, and the **current** verified Bridge listener PID and
+start ticks. The authority refuses writable ancestors, absent Git metadata,
+unreviewed release bytes, a mismatched PID, or an invalid canary.
+
+Changing an entrypoint path does not activate the memory authority. Its
+root-owned operator acceptance record and live canary must be revalidated
+after the service migration. Never substitute the root 1Password bootstrap
+supervisor PID for the non-root Node listener identity.

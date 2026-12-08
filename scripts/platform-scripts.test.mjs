@@ -60,9 +60,18 @@ test("Linux print-only installers work before production directory exists and qu
       encoding: "utf8", env: { ...process.env, BRIDGE_INSTALL_ROOT: rootWithSpaces, BRIDGE_USER_HOME: "/tmp/bridge account" },
     });
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /WorkingDirectory="\/tmp\/bridge preview dir"/);
-    assert.match(result.stdout, /Environment="HOME=\/tmp\/bridge account"/);
-    assert.match(result.stdout, /ExecStart=\/usr\/bin\/bash "\/tmp\/bridge preview dir\/scripts\//);
+    if (file === "install-systemd.sh") {
+      assert.match(result.stdout, /^User=root$/m);
+      assert.match(result.stdout, /^Type=notify$/m);
+      assert.match(result.stdout, /^NotifyAccess=all$/m);
+      assert.match(result.stdout, /^ExecStart=\/usr\/bin\/env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS -u CDPATH -u GLOBIGNORE \/opt\/bin\/op-env -- \/opt\/bin\/op-service-exec agent-bridge -- \/opt\/bin\/bridge-run$/m);
+      assert.match(result.stdout, /^WorkingDirectory=\/opt\/services\/agent-bridge$/m);
+      assert.match(result.stdout, /op-service-exec agent-bridge/);
+    } else {
+      assert.match(result.stdout, /WorkingDirectory="\/tmp\/bridge preview dir"/);
+      assert.match(result.stdout, /Environment="HOME=\/tmp\/bridge account"/);
+      assert.match(result.stdout, /ExecStart=\/usr\/bin\/bash "\/tmp\/bridge preview dir\/scripts\//);
+    }
   }
 });
 test("Linux status uses configured loopback host and port", () => {

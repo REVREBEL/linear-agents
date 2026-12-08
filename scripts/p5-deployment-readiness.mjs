@@ -33,11 +33,10 @@ export async function auditBridgeDeployment({
       source.includes('const server = http.createServer(async (request, response) => {') &&
       source.includes("server.listen(PORT, HOST,"));
   await check("systemd-loader", "scripts/linux/install-systemd.sh",
-    source => source.includes("User=${USER_NAME}") &&
-      source.includes('ExecStart=/usr/bin/bash ${SCRIPT_Q} bridge') &&
-      source.includes('WorkingDirectory=${ROOT_Q}') &&
-      source.includes("NODE_ENV=production") &&
-      source.includes('Installed ${UNIT}; NOT restarted or enabled.'));
+    source => source.includes("verify_shared_volta_runtime /opt/tools/volta agent-bridge") &&
+      source.includes("[[ -f /opt/services/agent-bridge/scripts/linux/launch-sealed-bridge.sh ]]") &&
+      source.includes('install -m 0644 -o root -g root "$TEMPLATE" "$UNIT"') &&
+      source.includes("Installed hardened unit (not restarted or enabled)."));
   await check("env-wrapper", "scripts/with-env.sh",
     source => source.includes('require BRIDGE_SHARED_SECRET') &&
       source.includes('exec node "${REPO_ROOT}/linear-agent-bridge/agent-bridge.mjs"'));
