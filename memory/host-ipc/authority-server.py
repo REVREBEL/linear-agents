@@ -102,7 +102,7 @@ def checked_manifest(m):
          and type(bridge["startTicks"]) is str and bridge["startTicks"].isdigit()
          and bridge["unit"] == UNIT and type(bridge["releaseSha"]) is str
          and HASH.fullmatch(bridge["releaseSha"]) and type(bridge["entrypoint"]) is str
-         and bridge["entrypoint"].startswith("/var/lib/bridge-runtime/")
+         and bridge["entrypoint"].startswith("/opt/services/agent-bridge/")
          and bridge["entrypoint"].endswith("/linear-agent-bridge/agent-bridge.mjs"))
     need(type(m["releaseSha"]) is str and HASH.fullmatch(m["releaseSha"]))
     repos = m["repositories"]
@@ -176,8 +176,8 @@ def peer_authorized(conn, manifest, main_pid_reader=current_main_pid):
     # the next Bridge runtime and impersonate approved memory requests.
     exe = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\x00")
     need(len(exe) >= 2 and exe[1].decode("utf-8") == bridge["entrypoint"])
-    need(trusted_release_file("/var/lib/bridge-runtime", bridge["entrypoint"]))
-    need(reviewed_checkout("/var/lib/bridge-runtime", bridge["releaseSha"]))
+    need(trusted_release_file("/opt/services/agent-bridge", bridge["entrypoint"]))
+    need(reviewed_checkout("/opt/services/agent-bridge", bridge["releaseSha"]))
     return True
 
 
