@@ -52,3 +52,39 @@ test("disabled, failed or oversized reference never modifies prompt or stops dis
     assert.equal(out.routedJob.payload.data.promptContext,"Fix the coding issue.");
   }
 }));
+
+
+test("verified scoped checkpoint survives signed recall and absent recall",
+  async()=>fixture(async({deps})=>{
+    const earlier={
+      repositoryRoot:deps.route.repositoryRoot,tenantId:"tenant",
+      agentId:"qwen",issueId:"ABR-59",lastJobKey:"qwen:old-task",
+      state:"completed",lastVerifiedResult:"Prior result recorded",
+      nextAction:"Verify the final fix",progress:[]
+    };
+    const restored={
+      ...deps,activeTaskMemory:{
+        async update(root,issue,fn){return fn(earlier);}
+      }
+    };
+    const withRecall=await prepareLocalAgentTask({
+      ...restored,safeJobId:"recovery-with-recall",
+      loadVerifiedMemoryReference:async()=>"Verified memory reference."
+    });
+    const prompt=withRecall.routedJob.payload.data.promptContext;
+    assert.match(prompt,/LinearBridge verified-scope recovery data/);
+    assert.match(prompt,/Prior result recorded/);
+    assert.match(prompt,/Verified memory reference/);
+    assert.match(prompt,/Fix the coding issue/);
+    assert.ok(prompt.indexOf("Prior result recorded") <
+              prompt.indexOf("Verified memory reference"));
+    assert.ok(prompt.indexOf("Verified memory reference") <
+              prompt.indexOf("Fix the coding issue"));
+    const absent=await prepareLocalAgentTask({
+      ...restored,safeJobId:"recovery-without-recall",
+      loadVerifiedMemoryReference:async()=>{throw Error("unavailable");}
+    });
+    assert.match(absent.routedJob.payload.data.promptContext,/Prior result recorded/);
+    assert.doesNotMatch(absent.routedJob.payload.data.promptContext,
+      /Verified memory reference/);
+  }));

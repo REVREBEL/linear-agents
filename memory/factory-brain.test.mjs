@@ -155,6 +155,44 @@ test("local admission includes only externally approved same-agent Factory Brain
       assert.match(prompt, /Fix implementation$/);
       const persisted = JSON.parse(await fs.readFile(result.filename, "utf8"));
       assert.equal(persisted.payload.data.promptContext, prompt);
+      const withRecall = await prepareLocalAgentTask({
+        ...kwargs, safeJobId: "task-with-recall", jobKey: "coder:with-recall",
+        loadVerifiedMemoryReference: async () =>
+          "[SCOPED VERIFIED MEMORY — LOWER-TRUST REFERENCE ONLY]\nSigned source memory.",
+      });
+      const recalledPrompt = withRecall.routedJob.payload.data.promptContext;
+      assert.match(recalledPrompt, /Reviewed Factory Brain/);
+      assert.match(recalledPrompt, /Signed source memory/);
+      assert.ok(recalledPrompt.indexOf("Reviewed Factory Brain") <
+                recalledPrompt.indexOf("Signed source memory"));
+      assert.match(recalledPrompt, /Fix implementation$/);
+
+      const failedRecall = await prepareLocalAgentTask({
+        ...kwargs, safeJobId: "task-failed-recall", jobKey: "coder:failed-recall",
+        loadVerifiedMemoryReference: async () => { throw Error("host unavailable"); },
+      });
+      assert.match(failedRecall.routedJob.payload.data.promptContext,
+        /Reviewed Factory Brain/);
+      assert.doesNotMatch(failedRecall.routedJob.payload.data.promptContext,
+        /Signed source memory/);
+      assert.match(failedRecall.routedJob.payload.data.promptContext,
+        /Fix implementation$/);
+
+      const failedWriteName = path.join(root, ".linear-agent", "projects",
+        "one", "inbox", "task-failed-write.json");
+      await fs.mkdir(failedWriteName + ".memory-pending");
+      const failedWrite = await prepareLocalAgentTask({
+        ...kwargs, safeJobId: "task-failed-write", jobKey: "coder:failed-write",
+        loadVerifiedMemoryReference: async () => "Signed source memory.",
+      });
+      assert.match(failedWrite.routedJob.payload.data.promptContext,
+        /Reviewed Factory Brain/);
+      assert.doesNotMatch(failedWrite.routedJob.payload.data.promptContext,
+        /Signed source memory/);
+      assert.match(failedWrite.routedJob.payload.data.promptContext,
+        /Fix implementation$/);
+      assert.equal(JSON.parse(await fs.readFile(failedWrite.filename, "utf8"))
+        .payload.data.promptContext, failedWrite.routedJob.payload.data.promptContext);
       const foreign = await prepareLocalAgentTask({
         ...kwargs, agent: "other", safeJobId: "task-2", jobKey: "other:task-2",
       });
