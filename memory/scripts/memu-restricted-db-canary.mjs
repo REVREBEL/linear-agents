@@ -21,7 +21,7 @@ if(process.argv[2]==="--roles"){
 assert.equal(process.getuid()===0,false);
 const [socketRoot,root,mode]=process.argv.slice(2);
 assert.match(socketRoot,/^\/var\/tmp\/abr59-m12\.[A-Za-z0-9]{8}$/);
-assert.match(root,/^\/home\/bridge\/\.abr59-m12\.[A-Za-z0-9]{8}$/);
+assert.match(root,/^\/opt\/state\/services\/agent-bridge\/\.abr59-m12\.[A-Za-z0-9]{8}$/);
 assert.ok([undefined,"--resume"].includes(mode));
 assert.equal(await fs.realpath(root),root);
 const pg="/usr/lib/postgresql/18/bin/psql";

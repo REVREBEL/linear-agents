@@ -10,7 +10,7 @@ PG=/usr/lib/postgresql/18/bin
 NODE=/opt/bin/node
 HERE=$(cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(mktemp -d /var/tmp/abr59-m12.XXXXXXXX)
-AUTH=$(mktemp -d /var/tmp/abr59-m12-auth.XXXXXXXX)
+AUTH=$(mktemp -d /opt/state/services/agent-bridge/.abr59-m12.XXXXXXXX)
 cleanup() {
   if [[ -f "$ROOT/data/postmaster.pid" ]]; then
     "$PG/pg_ctl" -D "$ROOT/data" -m immediate -w stop >/dev/null 2>&1 || {
@@ -40,7 +40,7 @@ export PGDATABASE=abr59_m12
 psql_private -c 'CREATE ROLE bridge NOLOGIN; CREATE SCHEMA memu; CREATE EXTENSION vector WITH SCHEMA public; ALTER DATABASE abr59_m12 SET search_path TO memu,public;'
 # Bootstrap native schema as disposable administrator only; no production DSN.
 dsn="postgresql://postgres@/abr59_m12?host=$PGHOST&port=55441"
-printf '%s' '{"user":{"user_id":"bootstrap","agent_id":"bootstrap"},"resource":[],"recall_files":[]}' | env -i PATH=/usr/bin:/bin HOME="$ROOT/home" MEMU_CONFIG_ENV="$ROOT/no-config" MEMU_DB="$dsn" MEMU_MEMORY_MODE=local MEMU_EMBED_MODEL=nomic-embed-text MEMU_EMBED_PROVIDER=openai MEMU_BASE_URL=http://127.0.0.1:11434/v1 MEMU_API_KEY=local MEMU_TELEMETRY=0 /opt/services/memu/.venv/bin/memu commit - --json >"$ROOT/bootstrap.log" 2>&1
+printf '%s' '{"user":{"user_id":"bootstrap","agent_id":"bootstrap"},"resource":[],"recall_files":[]}' | env -i PATH=/usr/bin:/bin HOME="$ROOT/home" MEMU_CONFIG_ENV="$ROOT/no-config" MEMU_DB="$dsn" MEMU_MEMORY_MODE=local MEMU_EMBED_MODEL=nomic-embed-text MEMU_EMBED_PROVIDER=openai MEMU_BASE_URL=http://127.0.0.1:11434/v1 MEMU_API_KEY=local MEMU_TELEMETRY=0 /opt/agents/memu/.venv/bin/memu commit - --json >"$ROOT/bootstrap.log" 2>&1
 # Simulate the actual legacy Bridge ownership before migration.
 psql_private -c 'ALTER SCHEMA memu OWNER TO bridge; ALTER TABLE memu.recall_files OWNER TO bridge; ALTER TABLE memu.recall_file_segments OWNER TO bridge; ALTER TABLE memu.resources OWNER TO bridge; ALTER TABLE memu.alembic_version OWNER TO bridge;'
 psql_private -f "$HERE/../migrations/002_memu_scope_authority.sql"
