@@ -92,6 +92,6 @@
   "dependencies": {
     "@babel/parser": "8.1.2",
     "pdf-lib": "1.17.1",
-    "ws": "8.21.0"
+    "ws": "8.23.2"
   }
 }
