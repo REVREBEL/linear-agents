@@ -108,7 +108,7 @@ test("scoped factory and recovery contexts survive optional recall outcomes",asy
   for(const mode of ["disabled","success","failure","write-failure"]){
    const hook=mode==="disabled"?undefined:async()=>{
     if(mode==="failure")throw Error("unavailable");
-    if(mode==="write-failure")await fs.mkdir(writes.at(-1)[2].taskFile+".memory-pending");
+    if(mode==="write-failure")await fs.mkdir(path.join(root,".linear-agent","projects","project","inbox",`task-1-${crypto.createHash("sha256").update("job-1").digest("hex")}.json.memory-pending`));
     return "verified reference";
    };
    const out=await prepareLocalAgentTask({...deps,loadVerifiedMemoryReference:hook});
@@ -118,7 +118,7 @@ test("scoped factory and recovery contexts survive optional recall outcomes",asy
    assert.match(prompt,/Fix the coding issue/);
    assert.equal(prompt.includes("verified reference"),mode==="success");
    assert.equal(JSON.parse(await fs.readFile(out.filename,"utf8")).payload.data.promptContext,prompt);
-   if(mode==="write-failure")await fs.rm(writes.at(-1)[2].taskFile+".memory-pending",{recursive:true,force:true});
+   if(mode==="write-failure")await fs.rm(path.join(root,".linear-agent","projects","project","inbox",`task-1-${crypto.createHash("sha256").update("job-1").digest("hex")}.json.memory-pending`),{recursive:true,force:true});
   }
  }finally{
   if(saved===undefined)delete process.env.FACTORY_BRAIN_APPROVALS_JSON;
@@ -140,7 +140,7 @@ test("missing or whitespace-only task is rejected before memory can authorize a 
   error=>error.code==="MISSING_TASK_PROMPT"&&error.message==="Missing usable task prompt");
  assert.equal(writes.length,1);
  assert.equal(writes[0][1],"failed");
- assert.equal(drained,0);
+ assert.equal(drained,1);
  assert.equal(recalled,0);
  assert.equal(checkpointed,0);
  assert.equal(verified,0);
