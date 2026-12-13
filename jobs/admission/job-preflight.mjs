@@ -1,3 +1,4 @@
+import { isValidMockCompletionUrl } from "../../integrations/mock-completion-url.mjs";
 /**
  * Resolve job routing, synchronize agent credentials, and verify the
  * ChatGPT CLI runtime before the durable delivery claim is written.
@@ -14,6 +15,14 @@ export async function preflightLinearJob({
     return { route, credential: null, rejection: { status: 503, body: {
       ok: false, accepted: false, error: "Managed submission requires an approved local route",
     } } };
+  }
+  if (agent === "mock" && route.ok) {
+    const completionUrl = job.completionUrl || job.payload?.data?.completionUrl;
+    if (!isValidMockCompletionUrl(completionUrl)) {
+      return { route, credential: null, rejection: { status: 422, body: {
+        ok: false, accepted: false, error: "Invalid Mock Agent completion endpoint",
+      } } };
+    }
   }
   // Mock Agent uses its Worker OAuth installation for Linear API activity; it has no local CLI credential to persist.
   const credential = route.ok && !managedSubmission && agent !== "mock" ? await syncLinearCredential({
