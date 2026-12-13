@@ -147,12 +147,20 @@ test("awaited launchers block the HTTP acknowledgment until completion or failur
     const f = harness(agent);
     let finish;
     let started = false;
+    let resolveStarted;
+    const startedPromise = new Promise(resolve => { resolveStarted = resolve; });
     const pending = new Promise(resolve => { finish = resolve; });
-    f.args.dispatchers[adapterName[agent]] = () => { started = true; return pending; };
+    f.args.dispatchers[adapterName[agent]] = () => {
+      started = true;
+      resolveStarted();
+      return pending;
+    };
     let acknowledged = false;
     const result = coordinateLocalExecution(f.args).then(() => { acknowledged = true; });
-    // Allow the asynchronous durable ledger and preparation steps to complete.
-    for (let i = 0; i < 20 && !started; i++) await new Promise(resolve => setImmediate(resolve));
+    await Promise.race([
+      startedPromise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`Timed out waiting for ${agent} launcher`)), 2000)),
+    ]);
     assert.equal(started, true, agent);
     assert.equal(acknowledged, false, agent);
     finish();
