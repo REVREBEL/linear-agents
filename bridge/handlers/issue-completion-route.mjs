@@ -8,7 +8,7 @@ import { readBody, sendJson } from "../server/http-helpers.mjs";
  * rather than introducing another owner of job or remote session state.
  */
 export function createIssueCompletionRoute({
-  sharedSecret, jobStore, cleanupMacTrae, osxProjectsRoot,
+  sharedSecret, jobStore, cleanupMacTrae, osxProjectsRoot, jobsDir,
   onIssueCompletionHint = null,
 }) {
   return async function handleIssueCompletionRoute(request, response, { url }) {
@@ -60,9 +60,36 @@ export function createIssueCompletionRoute({
         cleaned++;
         continue;
       }
+      // Mock Agent task envelopes live in the protected runtime jobs directory,
+      // not in a coding agent's .linear-agent inbox. Linear's verified issue
+      // completion is the terminal signal for these operator-driven jobs.
+      if (record.inboxClearedAt) continue;
+      if (record.agent === "mock") {
+        const deliveryId = record.deliveryId || record.jobId;
+        const mockJobsDir = typeof jobsDir === "string" ? path.resolve(jobsDir, "mock") : null;
+        const expectedFile = mockJobsDir && typeof deliveryId === "string" &&
+          /^[A-Za-z0-9._-]{1,128}$/.test(deliveryId)
+          ? path.join(mockJobsDir, `${deliveryId}.json`) : null;
+        const file = typeof record.taskFile === "string" ? path.resolve(record.taskFile) : null;
+        if (!expectedFile || file !== expectedFile) continue;
+        try {
+          const stat = await fs.lstat(file);
+          if (!stat.isFile() || stat.isSymbolicLink()) continue;
+          await fs.unlink(file);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+        const completedAt = new Date().toISOString();
+        await jobStore.transition(record.key, "completed", {
+          inboxClearedAt: completedAt,
+          completionConfirmedAt: completedAt,
+          note: "Linear issue completion confirmed; Mock Agent runtime task envelope cleaned",
+        });
+        cleaned++;
+        continue;
+      }
       // A prior authenticated completion already cleared this local inbox.
       // Replayed callbacks must not re-open or unlink an inaccessible old path.
-      if (record.inboxClearedAt) continue;
       const file = record.taskFile;
       if (typeof file !== "string" || !file.endsWith(".json") ||
           !file.includes(path.sep + ".linear-agent" + path.sep + "projects" + path.sep) ||
