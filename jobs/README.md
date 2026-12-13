@@ -20,3 +20,8 @@ Local preparation requires a non-empty direct task before memory context can be 
 ## ABR-17 submission effects
 
 `persistence/submission-outbox.mjs` provides the transactional effect journal under the canonical job-state directory. Admission remains owned by the existing job-store, never the journal.
+
+
+## Mock Agent runtime boundary
+
+Mock Agent does not execute a local coding process and does not use repository task preparation or the local-agent memory checkpoint lifecycle. Its task envelope is stored with mode `0600` under the canonical runtime `linear-jobs/mock/<safeJobId>.json` path, outside the repository workspace. The operator scripts `mock-agent-submit.mjs` and `mock-agent-end.mjs` consume that job file. Linear API actions use the Mock Worker OAuth installation; no local `MOCK_LINEAR_API_KEY` is persisted. The completion callback is restricted to `https://linear-mock.revrebel.io/complete`.
