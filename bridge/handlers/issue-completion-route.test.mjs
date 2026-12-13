@@ -193,6 +193,58 @@ test("uncertain first response retains admission proof until reconciliation",asy
  }finally{await fs.rm(root,{recursive:true,force:true})}
 });
 
+test("verified issue completion removes only canonical Mock runtime envelopes and closes their ledger records",async()=>{
+ const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"abr-mock-inbox-cleanup-"));
+ try{
+  const jobsDir=path.join(root,"linear-jobs"),mockDir=path.join(jobsDir,"mock");
+  const outside=path.join(root,"outside.json");
+  await fs.mkdir(mockDir,{recursive:true});await fs.writeFile(outside,"keep");
+  const issueId="2e3a22b7-4b68-4316-bf85-20c9f9d28a04";
+  const records=[];
+  for(const deliveryId of ["4bdf90e32439321631aa120b79063c5637ef1f6dd47a2289f66731e142f3ceee",
+    "fb19309ea9665c5bc84d0b49b1d0ce0bcef0bc92333323d2772cfc89d063ed19",
+    "836d6dc89783a518687c16d1952ac1f243edbe2ab47bec30872539ab3c234f35"]){
+   const file=path.join(mockDir,deliveryId+".json");
+   await fs.writeFile(file,JSON.stringify({issueId,deliveryId}),{mode:0o600});
+   records.push({key:"mock:"+deliveryId,agent:"mock",issueId,deliveryId,jobId:deliveryId,
+    state:"awaiting_external",taskFile:file});
+  }
+  records.push({key:"mock:unsafe",agent:"mock",issueId,deliveryId:"unsafe",
+   state:"awaiting_external",taskFile:outside});
+  const transitions=[];
+  const store={
+   async findByIssueId(id){assert.equal(id,issueId);return records;},
+   async transition(key,state,updates){
+    const record=records.find(item=>item.key===key);
+    Object.assign(record,updates,{state});
+    transitions.push({key,state,updates});
+   }
+  };
+  const request=()=>{const req=Readable.from([Buffer.from(JSON.stringify({issueId}))]);
+   req.method="POST";req.headers={authorization:"Bearer bridge-key"};return req;};
+  const response=()=>({writeHead(code){this.code=code;},end(body){this.body=JSON.parse(body);}});
+  const handler=createIssueCompletionRoute({sharedSecret:"bridge-key",jobStore:store,
+   cleanupMacTrae:async()=>{},jobsDir,onIssueCompletionHint:async()=>({status:"denied"})});
+  const first=response();
+  await handler(request(),first,{url:new URL("http://local/issue-completed")});
+  assert.equal(first.code,200);
+  assert.deepEqual(first.body,{ok:true,issueId,cleaned:3});
+  assert.equal(transitions.length,3);
+  for(const record of records.filter(item=>item.deliveryId!=="unsafe")){
+   assert.equal(record.state,"completed");
+   assert.ok(record.inboxClearedAt);
+   assert.ok(record.completionConfirmedAt);
+   await assert.rejects(fs.access(record.taskFile),error=>error.code==="ENOENT");
+  }
+  assert.equal(await fs.readFile(outside,"utf8"),"keep");
+  const second=response();
+  await handler(request(),second,{url:new URL("http://local/issue-completed")});
+  assert.deepEqual(second.body,{ok:true,issueId,cleaned:0});
+  assert.equal(transitions.length,3,"replayed completion must be idempotent");
+ }finally{await fs.rm(root,{recursive:true,force:true})}
+});
+
 test("completed local inbox cleanup is idempotent after a retained job replay",async()=>{
  const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"abr118-cleared-"));
