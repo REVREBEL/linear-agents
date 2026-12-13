@@ -1,3 +1,4 @@
+import { isValidMockCompletionUrl } from "../integrations/mock-completion-url.mjs";
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -25,10 +26,10 @@ if (missing.length) {
   console.error("Cannot end Mock Agent session. Missing:\n- " + missing.join("\n- "));
   process.exit(2);
 }
-const endpoint = new URL(completionUrl);
-if (endpoint.protocol !== "https:" || endpoint.hostname !== "linear-mock.revrebel.io" || endpoint.pathname !== "/complete" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+if (!isValidMockCompletionUrl(completionUrl)) {
   throw new Error("Unexpected completion endpoint in job. Refusing to send credentials.");
 }
+const endpoint = new URL(completionUrl);
 const prompt = job.payload?.data?.promptContext || "";
 const issue = job.issueMetadata?.identifier ||
   prompt.match(/^Issue:\s*([A-Z]+-\d+)/m)?.[1] ||

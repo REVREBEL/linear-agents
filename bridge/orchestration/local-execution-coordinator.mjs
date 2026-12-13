@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { withLocalAgentCheckpoint } from "../../memory/local-agent-checkpoint.mjs";
 import { prepareLocalAgentTask } from "../../jobs/preparation/local-task-preparation.mjs";
 import { dispatchMockAgent, dispatchGemmaAgent } from "../../jobs/dispatch/simple-agent-dispatch.mjs";
@@ -6,6 +8,48 @@ import { dispatchChatgptCliAgent } from "../../jobs/dispatch/chatgpt-cli-dispatc
 import { dispatchChatgptHumanHandoff } from "../../jobs/dispatch/chatgpt-human-handoff.mjs";
 import { dispatchLocalTraeAgent } from "../../jobs/dispatch/trae-local-dispatch.mjs";
 import { dispatchGeminiAgent } from "../../jobs/dispatch/gemini-dispatch.mjs";
+
+async function prepareMockAgentTask({ job, route, safeJobId, jobsDir, extractPromptContext, extractAgentSessionId }) {
+  if (!jobsDir || !path.isAbsolute(jobsDir)) {
+    throw new Error("Mock Agent runtime job directory is required");
+  }
+  const promptContext = extractPromptContext(job);
+  if (!promptContext || !String(promptContext).trim()) {
+    const error = new Error("Missing usable task prompt");
+    error.code = "MISSING_TASK_PROMPT";
+    throw error;
+  }
+  const taskDir = path.join(jobsDir, "mock");
+  await fs.mkdir(taskDir, { recursive: true, mode: 0o700 });
+  const filename = path.join(taskDir, safeJobId + ".json");
+  const agentSessionId = extractAgentSessionId?.(job) || job.agentSessionId || job.payload?.data?.agentSessionId || null;
+  const completionUrl = job.completionUrl || job.payload?.data?.completionUrl || null;
+  const issueId = job.issueMetadata?.id || job.issueId || null;
+  const routedJob = {
+    ...job,
+    issueId,
+    agentSessionId,
+    completionUrl,
+    payload: {
+      ...(job.payload || {}),
+      data: {
+        ...(job.payload?.data || {}),
+        promptContext,
+        agentSessionId,
+        completionUrl,
+      },
+    },
+    resolvedRouting: {
+      repositoryRoot: route.repositoryRoot,
+      projectScope: route.projectScope,
+      launchDirectory: route.launchDirectory,
+      linearProjectId: route.projectId,
+      linearInitiativeId: route.initiativeId,
+    },
+  };
+  await fs.writeFile(filename, JSON.stringify(routedJob, null, 2), { mode: 0o600 });
+  return { workspace: route.launchDirectory || route.repositoryRoot, filename, routedJob };
+}
 
 /**
  * Run a previously admitted Linux-local job, without owning HTTP responses.
@@ -17,7 +61,7 @@ import { dispatchGeminiAgent } from "../../jobs/dispatch/gemini-dispatch.mjs";
  */
 export async function coordinateLocalExecution({
   job, route, agent, jobKey, safeJobId, credential, host,
-  jobStore, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+  jobStore, jobsDir, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
   loadVerifiedMemoryReference = null,
   extractDirectTask, extractPromptContext, extractAgentSessionId,
   agySessionQueue, readAgyProjectConversation, saveAgyProjectConversation,
@@ -40,11 +84,25 @@ export async function coordinateLocalExecution({
 }) {
   let prepared;
   try {
-    prepared = await prepareTask({
-      job, route, agent, jobKey, safeJobId, jobStore,
-      activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
-      loadVerifiedMemoryReference,extractDirectTask, extractPromptContext,
-    });
+    if (agent === "mock") {
+      // Mock Agent is an operator-driven Worker integration, not a local coding
+      // process. Keep its task envelope in writable runtime state, never in the
+      // read-only repository workspace or the coding-agent memory lifecycle.
+      prepared = await prepareMockAgentTask({ job, route, safeJobId, jobsDir, extractPromptContext, extractAgentSessionId });
+      await jobStore.transition(jobKey, "queued", {
+        taskFile: prepared.filename,
+        repositoryRoot: route.repositoryRoot,
+        workspace: prepared.workspace,
+        agentSessionId: prepared.routedJob.agentSessionId,
+        issueId: prepared.routedJob.issueId,
+      });
+    } else {
+      prepared = await prepareTask({
+        job, route, agent, jobKey, safeJobId, jobStore,
+        activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+        loadVerifiedMemoryReference,extractDirectTask, extractPromptContext,
+      });
+    }
   } catch (error) {
     if (error?.code === "MISSING_TASK_PROMPT") {
       return { status: 422, body: { ok: false, accepted: false, error: error.message } };
@@ -52,7 +110,9 @@ export async function coordinateLocalExecution({
     throw error;
   }
   const { workspace, filename, routedJob } = prepared;
-  jobStore = withLocalAgentCheckpoint({ jobStore, memory: activeTaskMemory, jobKey, agent, logger });
+  if (agent !== "mock") {
+    jobStore = withLocalAgentCheckpoint({ jobStore, memory: activeTaskMemory, jobKey, agent, logger });
+  }
   logger.log("\nLinear job received");
   logger.log(`Host: ${host}`);
   logger.log(`Saved to: ${filename}`);
