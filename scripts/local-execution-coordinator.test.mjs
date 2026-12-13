@@ -24,6 +24,7 @@ function harness(agent, overrides = {}) {
     safeJobId: "delivery-1", credential: { accessToken: "test-token" },
     host: "agent.example.test",
     jobStore: { transition: async (...params) => { events.push(["transition", ...params]); } },
+    jobsDir: path.join(os.tmpdir(), "abr-local-execution-coordinator-test"),
     activeTaskMemory: {}, drainProgressWrites: async () => {},
     retrieveMemuMemory: async () => "",
     extractDirectTask: x => x, extractPromptContext: j => j.payload?.data?.promptContext,
@@ -56,15 +57,24 @@ test("every agent dispatch preserves preparation, launching semantics, and respo
       status: 202, body: { ok: true, accepted: true, jobId: "delivery-1", host: "agent.example.test" },
     }, agent);
     const meaningful = f.events.filter(event => ["prepare", "transition", "dispatch"].includes(event[0]));
-    assert.deepEqual(meaningful.map(event => event[0]),
-      agent === "trae" ? ["prepare", "dispatch"] : ["prepare", "transition", "dispatch"], agent);
+    const expected = agent === "trae" ? ["prepare", "dispatch"] :
+      agent === "mock" ? ["transition", "transition", "dispatch"] :
+      ["prepare", "transition", "dispatch"];
+    assert.deepEqual(meaningful.map(event => event[0]), expected, agent);
+    if (agent === "mock") {
+      assert.equal(meaningful[0][1], "mock:delivery-1");
+      assert.equal(meaningful[0][2], "queued");
+      assert.equal(meaningful[0][3].taskFile, path.join(f.args.jobsDir, "mock", "delivery-1.json"));
+    }
     if (agent !== "trae") assert.deepEqual(meaningful[1].slice(1),
       [agent + ":delivery-1", "launching", { attempts: 1 }]);
     assert.equal(meaningful.at(-1)[1], agent);
     assert.equal(meaningful.at(-1)[2].jobKey, agent + ":delivery-1");
     if (agent !== "mock") assert.equal(meaningful.at(-1)[2].job, f.routedJob);
-    assert.equal(meaningful[0][1].job, f.originalJob);
-    assert.equal(meaningful[0][1].jobStore, f.args.jobStore);
+    if (agent !== "mock") {
+      assert.equal(meaningful[0][1].job, f.originalJob);
+      assert.equal(meaningful[0][1].jobStore, f.args.jobStore);
+    }
   }
 });
 
@@ -97,7 +107,7 @@ test("local execution preserves provider-specific launch parameters and identity
     } else if (agent === "gemma") {
       assert.equal(detail.startGemma, f.args.startGemma);
     } else if (agent === "mock") {
-      assert.equal(detail.filename, "/tmp/task.json");
+      assert.equal(detail.filename, path.join(f.args.jobsDir, "mock", "delivery-1.json"));
     }
   }
 });
@@ -142,7 +152,7 @@ test("awaited launchers block the HTTP acknowledgment until completion or failur
     let acknowledged = false;
     const result = coordinateLocalExecution(f.args).then(() => { acknowledged = true; });
     // Allow the asynchronous durable ledger and preparation steps to complete.
-    for (let i = 0; i < 20 && !started; i++) await Promise.resolve();
+    for (let i = 0; i < 20 && !started; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(started, true, agent);
     assert.equal(acknowledged, false, agent);
     finish();
@@ -180,9 +190,10 @@ test("real local task persistence completes before execution and callback contex
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "abr28-p4-local-execution-"));
   try {
     await fs.mkdir(path.join(root, ".git", "info"), { recursive: true });
+    await fs.writeFile(path.join(root, ".git", "info", "exclude"), "", "utf8");
     const route = { ok: true, repositoryRoot: root, launchDirectory: root,
       scopeKey: "scope-1", projectScope: "repository", projectId: "project-1" };
-    const f = harness("mock", {
+    const f = harness("gemini", {
       route,
       activeTaskMemory: {
         read: async () => null,
@@ -194,10 +205,10 @@ test("real local task persistence completes before execution and callback contex
       prepareTask: undefined,
     });
     delete f.args.prepareTask; // use the production adapter's default
-    f.args.dispatchers.mock = async ({ filename }) => {
+    f.args.dispatchers.gemini = async ({ filename }) => {
       const content = JSON.parse(await fs.readFile(filename, "utf8"));
       assert.equal(content.payload.data.promptContext, "Test dispatch");
-      f.events.push(["dispatch", "mock", { filename }]);
+      f.events.push(["dispatch", "gemini", { filename }]);
     };
     await coordinateLocalExecution(f.args);
     const transitions = f.events.filter(x => x[0] === "transition");
@@ -206,6 +217,44 @@ test("real local task persistence completes before execution and callback contex
     const saved = transitions.find(event => event[2] === "queued")[3].taskFile;
     assert.match(path.basename(saved), /^delivery-1-[a-f0-9]{64}\.json$/);
     assert.equal((await fs.stat(saved)).mode & 0o777, 0o600);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Mock Agent persists its task envelope under runtime state without touching the repository", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "abr-mock-runtime-state-"));
+  try {
+    const route = { ok: true, projectScope: "repository", repositoryRoot: "/readonly/repo",
+      scopeKey: "scope-129", launchDirectory: "/readonly/repo", projectId: "project-129" };
+    const f = harness("mock", {
+      route,
+      jobsDir: root,
+      job: {
+        issueId: "ABR-129",
+        issueMetadata: { id: "issue-129", identifier: "ABR-129" },
+        organizationId: "org-129",
+        agentSessionId: "session-129",
+        completionUrl: "https://linear-mock.revrebel.io/complete",
+        payload: { data: { promptContext: "Mock-only transport task" } },
+      },
+      prepareTask: async () => { throw new Error("Mock Agent must not prepare a repository task"); },
+    });
+    f.args.dispatchers.mock = async ({ filename }) => {
+      const content = JSON.parse(await fs.readFile(filename, "utf8"));
+      assert.equal(content.issueMetadata.identifier, "ABR-129");
+      assert.equal(content.agentSessionId, "session-129");
+      assert.equal(content.completionUrl, "https://linear-mock.revrebel.io/complete");
+      assert.equal(content.payload.data.promptContext, "Mock-only transport task");
+      f.events.push(["dispatch", "mock", { filename }]);
+    };
+    await coordinateLocalExecution(f.args);
+    const filename = path.join(root, "mock", "delivery-1.json");
+    assert.equal((await fs.stat(filename)).mode & 0o777, 0o600);
+    assert.equal(f.events.some(event => event[0] === "prepare"), false);
+    assert.deepEqual(f.events.filter(event => event[0] === "transition").map(event => event[2]),
+      ["queued", "launching"]);
+    assert.equal(f.events.at(-1)[0], "dispatch");
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
@@ -221,5 +270,6 @@ test("bridge wires the coordinator after admission, keeps Mac execution and resp
   assert.ok(auth >= 0 && auth < admission && admission < remote && remote < local && local < response);
   assert.match(source, /from "\.\.\/orchestration\/local-execution-coordinator\.mjs"/);
   assert.match(source, /const JOBS_DIR = path\.join\(PROJECT_DIR, "linear-jobs"\)/);
+  assert.match(source, /jobsDir: JOBS_DIR/);
   assert.match(source, /server\.listen\(PORT, HOST,/);
 });
