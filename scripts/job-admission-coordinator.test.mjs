@@ -197,6 +197,33 @@ test("bridge keeps authentication and body parsing before coordinator, dispatch 
 });
 
 
+test("Mock Agent preflight rejects completion URLs outside the exact Worker callback", async () => {
+  const route = { ok: true, executionHost: "bridge-server", repositoryRoot: "/opt/workspaces/linear-agents" };
+  const invalidUrls = [
+    undefined,
+    "not-a-url",
+    "http://linear-mock.revrebel.io/complete",
+    "https://attacker.example/complete",
+    "https://linear-mock.revrebel.io/wrong",
+    "https://linear-mock.revrebel.io/complete?next=https://attacker.example",
+    "https://linear-mock.revrebel.io/complete#fragment",
+    "https://user:pass@linear-mock.revrebel.io/complete",
+  ];
+  for (const completionUrl of invalidUrls) {
+    let syncCalls = 0;
+    const result = await preflightLinearJob({
+      job: { organizationId: "org-test", completionUrl },
+      agent: "mock",
+      sharedSecret: "bridge-test-secret",
+      resolveJobRoute: async () => route,
+      syncLinearCredential: async () => { syncCalls += 1; return {}; },
+      checkOpenCodeReady: async () => {},
+    });
+    assert.equal(result.rejection?.status, 422, String(completionUrl));
+    assert.equal(syncCalls, 0, String(completionUrl));
+  }
+});
+
 test("Mock Agent preflight uses Worker OAuth and skips repository credential persistence", async () => {
   let syncCalls = 0;
   const route = { ok: true, executionHost: "bridge-server", repositoryRoot: "/opt/workspaces/linear-agents" };
