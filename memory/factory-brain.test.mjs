@@ -179,7 +179,7 @@ test("local admission includes only externally approved same-agent Factory Brain
         /Fix implementation$/);
 
       const failedWriteName = path.join(root, ".linear-agent", "projects",
-        "one", "inbox", "task-failed-write.json");
+        "one", "inbox", `task-failed-write-${sha("coder:failed-write")}.json`);
       await fs.mkdir(failedWriteName + ".memory-pending");
       const failedWrite = await prepareLocalAgentTask({
         ...kwargs, safeJobId: "task-failed-write", jobKey: "coder:failed-write",

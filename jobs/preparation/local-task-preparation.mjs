@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import crypto from "node:crypto";
 import { buildScopedRecallQuery } from "../../memory/scoped-recall.mjs";
 import { isCheckpointExpired } from "../../memory/active-task-memory.mjs";
 import { verifiedRecoveryPreamble } from "../../memory/verified-recovery.mjs";
@@ -28,10 +29,20 @@ export async function prepareLocalAgentTask({
     } catch (error) {
       logger.warn(`Unable to set local Git exclusion for task directory: ${error.message}`);
     }
-    const filename = path.join(taskDir, `${safeJobId}.json`);
+    if (typeof jobKey !== "string" || !jobKey.trim()) {
+      throw new Error("Missing canonical delivery identity for task preparation");
+    }
+    const deliveryDigest = crypto.createHash("sha256").update(jobKey).digest("hex");
+    const filename = path.join(taskDir, `${safeJobId}-${deliveryDigest}.json`);
     const issueId = job.issueMetadata?.id || job.issueId || null;
     await drainProgressWrites();
     const originalTask = extractDirectTask(extractPromptContext(job));
+    if (typeof originalTask !== "string" || !originalTask.trim()) {
+      const error = new Error("Missing usable task prompt");
+      error.code = "MISSING_TASK_PROMPT";
+      await jobStore.transition(jobKey, "failed", { error: error.message });
+      throw error;
+    }
     // The legacy store is keyed by repository+issue and is not independently
     // agent/tenant isolated. Inject only checkpoints with verified prior scope.
     const requestedScope = {
