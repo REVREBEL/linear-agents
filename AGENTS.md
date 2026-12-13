@@ -53,7 +53,7 @@ Treat `agents/agent-registry.yaml`, candidate profiles, the staged host registry
 - `docs/`: operational documentation; check actual code before trusting historical audit snapshots.
 
 ## Request path
-Linear Agent Session webhook -> appropriate Worker `/webhook` -> signed event verification and Linear metadata enrichment -> Worker forwards authenticated `POST /jobs` to Tunnel -> local bridge selects agent based on Host -> resolves project route -> saves task under `<repo>/.linear-agent/projects/<project-uuid>/inbox/<delivery-id>.json` -> invokes runner or queues handoff.
+Linear Agent Session webhook -> appropriate Worker `/webhook` -> signed event verification and Linear metadata enrichment -> Worker forwards authenticated `POST /jobs` to Tunnel -> local bridge selects agent based on Host -> resolves project route -> saves task under `<repo>/.linear-agent/projects/<project-uuid>/inbox/<sanitized-delivery-id>-<sha256(agent:delivery-id)>.json` -> invokes runner or queues handoff. The durable job ledger stores the exact task-file path; consumers must use that path rather than reconstructing it.
 
 Workers use OAuth installation tokens stored in `LINEAR_DATA` KV. Local bridge jobs use `BRIDGE_SHARED_SECRET`. Keep Worker/public hostnames distinct from Tunnel hostnames. Don't log, copy into commits, or echo secrets.
 

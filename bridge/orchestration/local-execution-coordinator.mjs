@@ -38,11 +38,20 @@ export async function coordinateLocalExecution({
     gemini: dispatchGeminiAgent,
   },
 }) {
-  const { workspace, filename, routedJob } = await prepareTask({
-    job, route, agent, jobKey, safeJobId, jobStore,
-    activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
-    loadVerifiedMemoryReference,extractDirectTask, extractPromptContext,
-  });
+  let prepared;
+  try {
+    prepared = await prepareTask({
+      job, route, agent, jobKey, safeJobId, jobStore,
+      activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+      loadVerifiedMemoryReference,extractDirectTask, extractPromptContext,
+    });
+  } catch (error) {
+    if (error?.code === "MISSING_TASK_PROMPT") {
+      return { status: 422, body: { ok: false, accepted: false, error: error.message } };
+    }
+    throw error;
+  }
+  const { workspace, filename, routedJob } = prepared;
   jobStore = withLocalAgentCheckpoint({ jobStore, memory: activeTaskMemory, jobKey, agent, logger });
   logger.log("\nLinear job received");
   logger.log(`Host: ${host}`);

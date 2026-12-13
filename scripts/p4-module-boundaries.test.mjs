@@ -1115,7 +1115,7 @@ test("P4 local task preparation writes one canonical prompt, retains routing met
     assert.equal(patch.issueId,"issue-1");
     assert.equal(patch.repositoryRoot,root);
     assert.equal(patch.workspace,root);
-    assert.ok(patch.taskFile.endsWith("/delivery-1.json"));
+    assert.match(path.basename(patch.taskFile), /^delivery-1-[a-f0-9]{64}\.json$/);
   }};
   try{
     const result=await prepareLocalAgentTask({

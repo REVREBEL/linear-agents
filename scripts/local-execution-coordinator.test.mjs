@@ -102,6 +102,20 @@ test("local execution preserves provider-specific launch parameters and identity
   }
 });
 
+test("missing task prompt is rejected without launching an agent", async () => {
+  const f = harness("gemini", { prepareTask: async () => {
+    const error = new Error("Missing usable task prompt");
+    error.code = "MISSING_TASK_PROMPT";
+    throw error;
+  } });
+  const result = await coordinateLocalExecution(f.args);
+  assert.deepEqual(result, { status: 422, body: {
+    ok: false, accepted: false, error: "Missing usable task prompt",
+  } });
+  assert.equal(f.events.some(event => event[0] === "dispatch"), false);
+  assert.equal(f.events.some(event => event[0] === "transition" && event[2] === "launching"), false);
+});
+
 test("preparation failures never record launching or call an agent", async () => {
   const f = harness("gemini", { prepareTask: async () => { throw Error("task file unavailable"); } });
   await assert.rejects(coordinateLocalExecution(f.args), /task file unavailable/);
@@ -189,7 +203,8 @@ test("real local task persistence completes before execution and callback contex
     const transitions = f.events.filter(x => x[0] === "transition");
     assert.deepEqual(transitions.map(x => x[2]), ["queued", "launching"]);
     assert.equal(f.events.at(-1)[0], "dispatch");
-    const saved = path.join(root, ".linear-agent", "projects", "scope-1", "inbox", "delivery-1.json");
+    const saved = transitions.find(event => event[2] === "queued")[3].taskFile;
+    assert.match(path.basename(saved), /^delivery-1-[a-f0-9]{64}\.json$/);
     assert.equal((await fs.stat(saved)).mode & 0o777, 0o600);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
