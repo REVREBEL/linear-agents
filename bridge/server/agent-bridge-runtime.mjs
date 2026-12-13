@@ -367,6 +367,7 @@ const handleIssueCompletionRoute = createIssueCompletionRoute({
   jobStore,
   cleanupMacTrae,
   osxProjectsRoot: OSX_PROJECTS_ROOT,
+  jobsDir: JOBS_DIR,
   onIssueCompletionHint: verifiedMemory.enabled?verifiedMemory.completionHint:null,
 });
 
