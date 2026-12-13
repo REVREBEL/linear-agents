@@ -427,7 +427,7 @@ const server = http.createServer(async (request, response) => {
     const execution = await coordinateLocalExecution({
       job, route, agent, jobKey, safeJobId, credential, host,
       managedSubmission:managed ? managedSubmission : null,
-      jobStore, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+      jobStore, jobsDir: JOBS_DIR, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
       loadVerifiedMemoryReference:verifiedMemory.enabled?verifiedMemory.loadForTask:null,
       extractDirectTask, extractPromptContext, extractAgentSessionId,
       agySessionQueue, readAgyProjectConversation, saveAgyProjectConversation,
