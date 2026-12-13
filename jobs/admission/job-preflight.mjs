@@ -15,7 +15,8 @@ export async function preflightLinearJob({
       ok: false, accepted: false, error: "Managed submission requires an approved local route",
     } } };
   }
-  const credential = route.ok && !managedSubmission ? await syncLinearCredential({
+  // Mock Agent uses its Worker OAuth installation for Linear API activity; it has no local CLI credential to persist.
+  const credential = route.ok && !managedSubmission && agent !== "mock" ? await syncLinearCredential({
     agent,
     repositoryRoot: route.repositoryRoot,
     organizationId: job.organizationId,
