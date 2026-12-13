@@ -16,7 +16,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "templates/context/agent-runtimes.staged.json"
-DEFAULT_TARGET = Path("/opt/agents/registry/agent-runtimes.json")
+DEFAULT_TARGET = Path("/opt/tools/agents/registry/agent-runtimes.json")
 HARNESS_NAMES = {"opencode", "gemini", "kilo", "codex"}
 EXPECTED_KEYS = {
     "schemaVersion", "status", "launcher", "defaultNodeHome",
@@ -47,7 +47,7 @@ def validate(source):
         fail(f"Unexpected inventory keys: {sorted(set(source) ^ EXPECTED_KEYS)}")
     if source["schemaVersion"] != 1 or source["status"] != "staged-not-integrated":
         fail("Only schema v1 staged-not-integrated inventories are supported")
-    if source["launcher"] != "/opt/agent-tools/bin/agent-exec":
+    if source["launcher"] != "/opt/tools/agent-tools/bin/agent-exec":
         fail("Launcher path is not the reviewed agent-exec wrapper")
     if source["defaultNodeHome"] != "/opt/tools/volta":
         fail("Node home must use the approved /opt/tools/volta root")
@@ -60,7 +60,7 @@ def validate(source):
             fail(f"{name}: unknown inventory attributes")
         if not ENTRY_KEYS.issubset(entry):
             fail(f"{name}: missing required inventory attributes")
-        if entry["home"] != f"/opt/agents/{name}":
+        if entry["home"] != f"/opt/tools/agents/{name}":
             fail(f"{name}: invalid agent-specific home")
         if entry["invocation"] != "requires-adapter":
             fail(f"{name}: cannot infer executable adapter readiness")
@@ -164,7 +164,7 @@ def main():
     group.add_argument("--probe", action="store_true", help="Read-only executable/home path probe")
     group.add_argument("--apply", action="store_true", help="Back up and atomically update staged host JSON")
     parser.add_argument("--target", type=Path, default=DEFAULT_TARGET,
-                        help="Host snapshot target (default: /opt/agents/registry/agent-runtimes.json)")
+                        help="Host snapshot target (default: /opt/tools/agents/registry/agent-runtimes.json)")
     args = parser.parse_args()
     desired = read_json(SOURCE)
     validate(desired)

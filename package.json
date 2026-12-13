@@ -87,11 +87,11 @@
     "workerd@1.20261109.1": true
   },
   "volta": {
-    "node": "26.13.0"
+    "node": "26.15.0"
   },
   "dependencies": {
     "@babel/parser": "8.1.2",
     "pdf-lib": "1.17.1",
-    "ws": "8.21.0"
+    "ws": "8.23.2"
   }
 }

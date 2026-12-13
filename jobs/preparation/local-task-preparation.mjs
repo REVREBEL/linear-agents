@@ -87,7 +87,11 @@ export async function prepareLocalAgentTask({
     const approvedDigest = approvedFactoryBrainDigest(brainScope,
       process.env.FACTORY_BRAIN_APPROVALS_JSON || "");
     const factoryBrain = await loadFactoryBrain({ ...brainScope, approvedDigest });
-    const basePrompt = [factoryBrain, recovery, originalTask].filter(Boolean).join("\n\n");
+    // Both approved Factory Brain and verified-scope recovery remain part of
+    // the original task for every delivery, including when optional M14
+    // recall is absent, rejected, or the final task replacement fails.
+    const basePrompt = [factoryBrain, recovery, originalTask]
+      .filter(Boolean).join("\n\n");
     // Persist canonical admission evidence before requesting scoped recall.
     // The root authority independently checks this exact receiving job and
     // its original task; neither an unclaimed delivery nor a caller-supplied
@@ -148,7 +152,9 @@ export async function prepareLocalAgentTask({
     if (verifiedMemoryReference) {
       const replacement = filename + ".memory-pending";
       try {
-        routedJob.payload.data.promptContext = [factoryBrain, recovery, verifiedMemoryReference, originalTask].filter(Boolean).join("\n\n");
+        routedJob.payload.data.promptContext =
+          [factoryBrain, recovery, verifiedMemoryReference, originalTask]
+            .filter(Boolean).join("\n\n");
         await fs.writeFile(replacement, JSON.stringify({
         ...routedJob, resolvedRouting: {
           repositoryRoot: route.repositoryRoot, projectScope: route.projectScope,

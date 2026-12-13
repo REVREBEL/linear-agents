@@ -79,6 +79,26 @@ class AgentContextResolverTests(unittest.TestCase):
         item = next(item for item in result["documents"] if item["id"] == "host.agent-runtimes")
         self.assertIn(f"path: {path}", item["reasons"])
 
+    def test_nested_host_roots_select_only_nearest_owner(self):
+        canonical = Path(self.temp.name) / "canonical-tools"
+        canonical.mkdir()
+        (canonical / "README.md").write_bytes(
+            (ROOT / "templates/context/host-roots/tools/README.md").read_bytes())
+        env = {**self.env, "AGENT_CONTEXT_TOOLS_ROOT": str(canonical)}
+        for folder, alias in (("agents", "AGENT_CONTEXT_AGENTS_ROOT"),
+                              ("global-tools", "AGENT_CONTEXT_GLOBAL_TOOLS_ROOT")):
+            destination = canonical / folder
+            destination.mkdir()
+            (destination / "README.md").write_bytes(
+                (ROOT / "templates/context/host-roots" / folder / "README.md").read_bytes())
+            env[alias] = str(destination)
+            value = str(destination / "examples" / "sample.txt")
+            bundle = resolver.resolve_context(ROOT, environ=env, path=value)
+            direct = [d["id"] for d in bundle["documents"] if
+                      f"path: {value}" in d["reasons"]]
+            self.assertEqual(direct, ["host.agent-runtimes" if folder=="agents"
+                                      else "host.global-tools"])
+
     def test_recursive_globs_include_root_level_entries(self):
         self.assertTrue(resolver._pattern_matches("README.md", "**/*"))
         self.assertTrue(resolver._pattern_matches("codex", "**/*"))
