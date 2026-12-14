@@ -21,6 +21,8 @@ Root-only per-service secret material and Connect configuration.
 ## Structure and dependencies
 This host root is `/opt/secrets`. Its reviewed metadata is declared as `host.secrets` in `.agents/context.yaml`; this README is documentation only.
 
+- `notebooklm-mcp.env` — optional root-owned mode-`0600` systemd environment file for service-only tokens or secrets. Keep secrets out of unit `Environment=` directives and shell profiles.
+
 ## Runtime contract
 Permissions and execution authority are defined by the service and operator policies, not by this README. Do not infer that a command, service, or integration is enabled merely because its directory exists.
 
