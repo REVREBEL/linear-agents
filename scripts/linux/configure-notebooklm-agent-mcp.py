@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Install agent-scoped NotebookLM MCP configuration without following links."""
+import datetime
 import grp
 import json
 import os
 import pwd
-import re
 import secrets
 import shutil
 import stat
+import tomllib
 from pathlib import Path
 
 BACKUP = Path('/opt/backup/abr-132-notebooklm')
@@ -22,6 +23,65 @@ GEMINI_HOME = Path('/opt/state/agents/gemini')
 GEMINI_SETTINGS = GEMINI_HOME / '.gemini/settings.json'
 ANTIGRAVITY_MCP = GEMINI_HOME / '.gemini/config/mcp_config.json'
 OPENCODE_SESSION = Path('/opt/state/agents/chatgpt-cli/notebooklm-session.json')
+
+
+def toml_string(value):
+    return json.dumps(value, ensure_ascii=False).replace(chr(127), r'\u007f')
+
+
+def toml_value(value):
+    if isinstance(value, str):
+        return toml_string(value)
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, (datetime.date, datetime.time)):
+        return value.isoformat()
+    if isinstance(value, list):
+        return '[' + ', '.join(toml_value(item) for item in value) + ']'
+    if isinstance(value, dict):
+        return '{ ' + ', '.join(toml_string(key) + ' = ' + toml_value(item)
+                                for key, item in value.items()) + ' }'
+    raise TypeError('UNSUPPORTED_TOML_VALUE')
+
+
+def remove_codex_notebooklm(content):
+    """Remove the exact parsed key and verify unrelated values round-trip."""
+    parsed = tomllib.loads(content)
+    servers = parsed.get('mcp_servers')
+    if not isinstance(servers, dict) or 'notebooklm-mcp' not in servers:
+        return content
+    del servers['notebooklm-mcp']
+    lines = []
+
+    def emit_table(table, path=()):
+        if path:
+            lines.append('[' + '.'.join(toml_string(key) for key in path) + ']')
+        for key, value in table.items():
+            if not isinstance(value, dict):
+                lines.append(toml_string(key) + ' = ' + toml_value(value))
+        for key, value in table.items():
+            if isinstance(value, dict):
+                if lines:
+                    lines.append('')
+                emit_table(value, path + (key,))
+
+    emit_table(parsed)
+    updated = '\n'.join(lines) + '\n'
+    # repr also compares nan values, which are unequal to themselves.
+    if repr(tomllib.loads(updated)) != repr(parsed):
+        # Table emission groups values before subtables; compare canonical data
+        # rather than depending on insertion order in the original document.
+        def canonical(value):
+            if isinstance(value, dict):
+                return {key: canonical(value[key]) for key in sorted(value)}
+            if isinstance(value, list):
+                return [canonical(item) for item in value]
+            return value
+        if repr(canonical(tomllib.loads(updated))) != repr(canonical(parsed)):
+            raise RuntimeError('CODEX_TOML_ROUNDTRIP_FAILED')
+    return updated
 
 
 def open_directory_nofollow(directory, *, create=False, mode=0o755):
@@ -261,11 +321,9 @@ def configure(backup_fd):
         content = load_text(path, backup_fd)
         if content is None:
             continue
-        content = re.sub(
-            r'(?ms)^\[mcp_servers\.notebooklm-mcp\]\n.*?(?=^\[|\Z)',
-            '', content,
-        )
-        save_content(path, content.rstrip() + '\n')
+        updated = remove_codex_notebooklm(content)
+        if updated != content:
+            save_content(path, updated)
 
     for path in [Path('/opt/config/qwen-code/settings.json'),
                  Path('/opt/state/agents/kilo/kilo/kilo.json')]:

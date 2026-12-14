@@ -7,6 +7,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -152,6 +153,40 @@ class SecureInstallerTests(unittest.TestCase):
             INSTALLER.save_json(link, {'root_write': True})
         self.assertTrue(link.is_symlink())
         self.assertEqual(victim.read_text(), '{"untouched": true}\n')
+
+    def test_codex_cleanup_parses_all_valid_toml_key_forms(self):
+        variants = [
+            '[mcp_servers.notebooklm-mcp] # comment\nurl = "http://localhost"\n',
+            '[mcp_servers.notebooklm-mcp]   ',
+            '[mcp_servers.notebooklm-mcp.env]\nTOKEN = "test"\n',
+            'mcp_servers = { notebooklm-mcp = { url = "http://localhost" } }\n',
+            'mcp_servers."notebooklm-mcp".url = "http://localhost"\n',
+        ]
+        for content in variants:
+            with self.subTest(content=content):
+                expected = tomllib.loads(content)
+                del expected['mcp_servers']['notebooklm-mcp']
+                self.assertEqual(tomllib.loads(INSTALLER.remove_codex_notebooklm(content)), expected)
+
+    def test_codex_cleanup_preserves_unrelated_semantics(self):
+        content = """model = "example"
+date = 2026-12-14
+time = 13:25:00
+[mcp_servers.notebooklm-mcp]
+url = "http://localhost"
+[mcp_servers.other]
+command = "keep"
+args = ["a", "b"]
+[[profiles]]
+name = "keep"
+[features]
+enabled = true
+"""
+        expected = tomllib.loads(content)
+        del expected['mcp_servers']['notebooklm-mcp']
+        self.assertEqual(tomllib.loads(INSTALLER.remove_codex_notebooklm(content)), expected)
+        unchanged = '# preserve comments\n[other]\nvalue = true\n'
+        self.assertEqual(INSTALLER.remove_codex_notebooklm(unchanged), unchanged)
 
     def test_new_file_is_private_and_atomically_written(self):
         target_dir = self.root / 'target'
