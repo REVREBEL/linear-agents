@@ -8,6 +8,7 @@ export async function dispatchGeminiAgent({
   jobStore, extractPromptContext, startGeminiInWarp,
   buildGeminiLaunch, buildGenericArgs, maskArg, attachProcessLogs,
   spawnProcess, platform = process.platform, logger = console,
+  notebookLmCapabilityToken = null,
 }) {
   if (!geminiBin) {
     await jobStore.transition(jobKey, "failed", { error: "GEMINI_BIN not configured" });
@@ -23,6 +24,12 @@ export async function dispatchGeminiAgent({
   }
 
   if (geminiLaunchMode === "warp") {
+    if (notebookLmCapabilityToken) {
+      await jobStore.transition(jobKey, "failed", {
+        error: "NotebookLM session capability requires headless Gemini launch",
+      });
+      return;
+    }
     if (platform !== "darwin") {
       await jobStore.transition(jobKey, "failed", {
         error: "Gemini Warp mode requires macOS; use GEMINI_LAUNCH_MODE=headless on Ubuntu",
@@ -33,11 +40,15 @@ export async function dispatchGeminiAgent({
     return;
   }
 
-  const launch = buildGeminiLaunch({
+  const launchOptions = {
     binary: geminiBin, template: geminiArgsTemplate,
     prompt: promptContext, taskFile: filename, workspace,
     credential, buildArgs: buildGenericArgs,
-  });
+  };
+  if (notebookLmCapabilityToken) {
+    launchOptions.notebookLmCapabilityToken = notebookLmCapabilityToken;
+  }
+  const launch = buildGeminiLaunch(launchOptions);
 
   logger.log("Gemini job accepted. Spawning Gemini CLI...");
   logger.log(`Gemini binary: ${launch.command}`);

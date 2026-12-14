@@ -38,6 +38,18 @@ The approved `AgentRegistryEntry` does not define per-entry `profileVersion`. Th
 
 The [D2 authority boundary](../docs/blueprints/agent-context/RESEARCH_AUTHORITY.md) identifies the **trusted Registry v2, authenticated job admission and host/runtime controls** separately from research YAML, promotion proposals and README context. A candidate's `deployment`, `codeSigned`, `modelAllowlist`, `hostIsolation`, Worker host or command-template claims are not evidence of approval or permission. Source audits and isolated fake-candidate tests run in the dedicated research-authority CI workflow, alongside the existing promotion and Registry v2 policy tests. Code-signature and model-provider availability checks are not established by a candidate profile and must be verified by their actual runtime control planes.
 
+## ABR-132 — NotebookLM execution grants
+
+The executable Registry v2 is the only source of agent-level NotebookLM
+permission. The `executionPolicy.security.mcpToolAllowlist` entries in
+`registry.json` grant the nine explicitly implemented `notebooklm/*` tools to
+`antigravity`, `chatgpt-cli`, and `gemini`; research-catalog entries and
+candidate profiles never grant access. The Bridge binds each issued capability
+to one active job, Linear agent session, organization, issue, worker identity,
+and expiry. Runtime reachability and authentication remain separate checks:
+a registry grant does not prove the CLI is installed, authenticated, or online.
+See the [ABR-132 relay and authorization contract](../bridge/server/mcp-relay/README.md).
+
 ## Ubuntu runtime boundary
 
 - `/opt/agents/` is the canonical host location for runtime CLI profiles.

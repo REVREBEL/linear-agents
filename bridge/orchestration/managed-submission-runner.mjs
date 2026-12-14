@@ -10,7 +10,8 @@ const issuePattern=/^[A-Z][A-Z0-9]{0,15}-[1-9][0-9]{0,9}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const sha=/^[0-9a-f]{40}$/;
 export function createManagedSubmissionRunner({jobStore,ingress,coordinator,
-  captureHead,resolvePlan,launchProvider,launchProofs,enabled=false,now=Date.now}){
+  captureHead,resolvePlan,launchProvider,launchProofs,notebookLmCapabilities=null,
+  enabled=false,now=Date.now}){
   if(!jobStore?.get||!jobStore?.transition||!ingress?.issue||!coordinator?.submit||
      typeof captureHead!=='function'||typeof resolvePlan!=='function'||
      typeof launchProvider!=='function'||!(launchProofs instanceof WeakMap))throw deny();
@@ -50,6 +51,21 @@ export function createManagedSubmissionRunner({jobStore,ingress,coordinator,
     const initial=submissionLedgerFields({...scope,headSha:'0'.repeat(40)});
     await jobStore.transition(jobKey,'launching',{...initial,expectedHeadSha:null,
       submissionMode:'managed',submissionStage:'awaiting_request'});
+    let notebookLmCapabilityToken = null;
+    if (notebookLmCapabilities && ['antigravity','chatgpt-cli'].includes(agent)) {
+      try {
+        const issued = await notebookLmCapabilities.issue({jobKey});
+        if (typeof issued?.token !== 'string' || !issued.token.startsWith('nbm1.')) {
+          throw Error('NOTEBOOKLM_CAPABILITY_ISSUANCE_FAILED');
+        }
+        notebookLmCapabilityToken = issued.token;
+      } catch {
+        await jobStore.transition(jobKey,'failed',{
+          error:'NotebookLM capability could not be bound to the admitted agent session',
+        });
+        throw deny();
+      }
+    }
     const runnerIdentity=Object.freeze({}),proof=Object.freeze({});
     let child,cap=null,attempt=null,closed=false,expiryTimer;
     const finishIngress={
@@ -86,7 +102,8 @@ export function createManagedSubmissionRunner({jobStore,ingress,coordinator,
     try{
       // Never send the raw job/credential object or host environment.
       child=launchProvider(Object.freeze({agent,workspace,repositoryRoot:scope.repositoryRoot,
-        issueIdentifier,prompt,commandPath:p.commandPath,plan:p,filename}));
+        issueIdentifier,prompt,commandPath:p.commandPath,plan:p,filename,
+        notebookLmCapabilityToken}));
       if(!child?.stdio?.[3]||typeof child.once!=='function')throw deny();
       const spawned=new Promise((resolve,reject)=>{
         child.once('spawn',resolve);
@@ -128,7 +145,7 @@ export function createManagedSubmissionRunner({jobStore,ingress,coordinator,
     } catch(error) {
       if(!accepted){
         const row=await jobStore.get(jobKey);
-        if(row?.state==='queued'&&row.agent===agent)
+        if(['queued','launching'].includes(row?.state)&&row.agent===agent)
           await jobStore.transition(jobKey,'failed',{error:'Managed launch rejected before spawn'});
       }
       throw error;

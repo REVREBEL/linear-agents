@@ -32,6 +32,20 @@ The [ABR-96 candidate unit](systemd/desktopcommander-mcp-host-agent.service.exam
 
 See [ABR-96 executor and OS policy gate](../../docs/audits/mcp/EXECUTOR.md) and `scripts/mcp-executor-probe.mjs --strict` before any future approved deployment. Existing systemd installations and `agent-bridge.service` are out of scope.
 
+## ABR-132 — NotebookLM relay installation
+
+The reviewed `install-notebooklm-relay.sh` installer creates the dedicated
+authority and relay identities, protected Unix sockets and capability store.
+It installs a dedicated nftables table restricting direct upstream TCP
+port 9420 to the relay UID and root; it never flushes the host firewall.
+The root privilege-drop wrapper passes the authority secret via a sealed
+memory-backed descriptor and creates the protected live-admission listening
+socket before dropping privileges. The Bridge feature flag remains off unless
+explicitly set to true. The installer stops the Bridge for migration and
+requires operator-controlled secret configuration and restart. Consult the
+[relay installation contract](../../bridge/server/mcp-relay/README.md) before
+deployment. Do not run the installer from an unreviewed release.
+
 ## ABR-17 M5: approved Bubblewrap policy
 
 The installed `agent-bridge-bwrap-policy.service` loads only Ubuntu's packaged

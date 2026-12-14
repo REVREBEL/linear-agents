@@ -143,7 +143,12 @@ export async function prepareLocalAgentTask({
       },
     }, null, 2), { mode: 0o600 });
 
-    await jobStore.transition(jobKey, "queued", { taskFile: filename, repositoryRoot: route.repositoryRoot, workspace, agentSessionId: job.agentSessionId || job.payload?.data?.agentSessionId, issueId: job.issueMetadata?.id || job.issueId || null });
+    await jobStore.transition(jobKey, "queued", {
+      taskFile: filename, repositoryRoot: route.repositoryRoot, workspace,
+      agentSessionId: job.agentSessionId || job.payload?.data?.agentSessionId,
+      organizationId: job.organizationId || null,
+      issueId: job.issueMetadata?.id || job.issueId || null,
+    });
 
     // Signed references are optional and are never proof of promotion. The
     // task is already durably queued before this cross-boundary lookup.

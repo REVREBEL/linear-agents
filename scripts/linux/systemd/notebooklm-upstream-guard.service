@@ -1,0 +1,15 @@
+[Unit]
+Description=NotebookLM upstream local access boundary
+Before=notebooklm-mcp.service notebooklm-relay.service
+After=network-pre.target nftables.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/agent-bridge/notebooklm-upstream-guard.nft
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

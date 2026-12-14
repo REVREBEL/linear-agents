@@ -40,6 +40,10 @@ import os from "node:os";
 import { spawn, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import { createJobStore } from "../../jobs/persistence/job-store.mjs";
+import { startNotebookLmLiveAdmission } from "./mcp-relay/notebooklm-live-admission.mjs";
+import { createNotebookLmCapabilityAuthority } from "./mcp-relay/notebooklm-capability.mjs";
+import { createNotebookLmCapabilityAuthorityClient } from "./mcp-relay/notebooklm-capability-authority-client.mjs";
+import fsSync from "node:fs";
 import { createSessionQueue } from "../../conversations/agy-session-queue.mjs";
 import { recordResumedConversation } from "../../conversations/agy-conversation-state.mjs";
 
@@ -76,6 +80,55 @@ const PROJECTS_ROOT = process.env.LINUX_PROJECTS_ROOT ||
 const OSX_PROJECTS_ROOT = process.env.OSX_PROJECTS_ROOT || "";
 const JOBS_DIR = path.join(PROJECT_DIR, "linear-jobs");
 const jobStore = createJobStore(JOBS_DIR);
+const notebookLmEnabled = process.env.BRIDGE_NOTEBOOKLM_MCP_ENABLED === "true";
+let notebookLmCapabilityStore = null;
+if (process.env.NOTEBOOKLM_AUTHORITY_FD) {
+  const authorityFd = Number(process.env.NOTEBOOKLM_AUTHORITY_FD);
+  if (!Number.isSafeInteger(authorityFd) || authorityFd < 3) {
+    throw Error("NOTEBOOKLM_AUTHORITY_SECRET_FD_INVALID");
+  }
+  let authoritySecret;
+  try {
+    authoritySecret = fsSync.readFileSync(authorityFd, "utf8");
+  } finally {
+    fsSync.closeSync(authorityFd);
+    delete process.env.NOTEBOOKLM_AUTHORITY_FD;
+  }
+  if (Buffer.byteLength(authoritySecret) < 32) {
+    throw Error("NOTEBOOKLM_AUTHORITY_SECRET_TOO_SHORT");
+  }
+  notebookLmCapabilityStore = createNotebookLmCapabilityAuthorityClient({
+    socketPath: process.env.NOTEBOOKLM_AUTHORITY_SOCKET ||
+      "/run/notebooklm-authority/authority.sock",
+    secret: authoritySecret,
+  });
+}
+if (notebookLmEnabled && !notebookLmCapabilityStore) {
+  throw Error("NOTEBOOKLM_AUTHORITY_CLIENT_NOT_CONFIGURED");
+}
+if (notebookLmCapabilityStore) {
+  jobStore.setNotebookLmMatchingRevoker((key, options) =>
+    notebookLmCapabilityStore.revokeMatching(key, options));
+  jobStore.setNotebookLmCapabilityRevoker((id, options) =>
+    notebookLmCapabilityStore.revoke(id, options));
+}
+const agentRegistry = notebookLmEnabled
+  ? JSON.parse(await fs.readFile(
+      path.resolve(SOURCE_PROJECT_DIR, "../agents/registry.json"), "utf8",
+    ))
+  : { agents: [] };
+const notebookLmCapabilityAuthority = notebookLmCapabilityStore
+  ? createNotebookLmCapabilityAuthority({
+      jobStore,
+      capabilityStore: notebookLmCapabilityStore,
+      registry: agentRegistry,
+      loadRegistry: async () => JSON.parse(await fs.readFile(path.resolve(SOURCE_PROJECT_DIR, "../agents/registry.json"), "utf8")),
+      enabled: notebookLmEnabled,
+      ttlMs: Number(process.env.BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS || 4 * 60 * 60_000),
+    })
+  : null;
+const notebookLmCapabilities = notebookLmEnabled
+  ? notebookLmCapabilityAuthority : null;
 const githubTaskMemory = createGithubTaskMemory(JOBS_DIR);
 const reviewInbox = createReviewInbox(JOBS_DIR);
 const activeTaskMemory = createActiveTaskMemory(JOBS_DIR);
@@ -285,6 +338,7 @@ if (process.env.BRIDGE_MANAGED_SUBMISSION_ENABLED === "true") {
   managedSubmission = createManagedSubmissionService({
     hostBinding,jobStore,jobsDir:JOBS_DIR,
     projectsRoot:PROJECTS_ROOT,reviewInbox,agyRunnerPath:RUN_AGENT_PATH,
+    notebookLmCapabilities,
     reviewRoutingConfig:JSON.parse(await fs.readFile(ROUTING_CONFIG_FILE,"utf8")),
   });
 }
@@ -298,6 +352,14 @@ const verifiedMemory=process.env.BRIDGE_VERIFIED_MEMORY_ENABLED==="true"
   : createVerifiedMemoryBridge();
 
 const recovered = await jobStore.reconcile();
+if (notebookLmEnabled) {
+  const admissionFd = Number(process.env.NOTEBOOKLM_LIVE_ADMISSION_FD);
+  delete process.env.NOTEBOOKLM_LIVE_ADMISSION_FD;
+  if (!Number.isSafeInteger(admissionFd) || admissionFd < 3)
+    throw Error("NOTEBOOKLM_PROTECTED_ADMISSION_FD_REQUIRED");
+  await startNotebookLmLiveAdmission({jobStore, fd: admissionFd});
+  notebookLmCapabilityAuthority.startRenewalScheduler();
+}
 if (recovered) console.warn(`Marked ${recovered} unfinished jobs interrupted; manual reconciliation required.`);
 
 // Keep runtime values anchored to the existing entrypoint; diagnostics only
@@ -429,6 +491,7 @@ const server = http.createServer(async (request, response) => {
       job, route, agent, jobKey, safeJobId, credential, host,
       managedSubmission:managed ? managedSubmission : null,
       jobStore, jobsDir: JOBS_DIR, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+      notebookLmCapabilities,
       loadVerifiedMemoryReference:verifiedMemory.enabled?verifiedMemory.loadForTask:null,
       extractDirectTask, extractPromptContext, extractAgentSessionId,
       agySessionQueue, readAgyProjectConversation, saveAgyProjectConversation,
@@ -542,11 +605,21 @@ function scheduleAgyResume(jobKey, resumeAt) {
         return;
       }
       const job = JSON.parse(await fs.readFile(record.taskFile, "utf8"));
-      const updated = await jobStore.transition(jobKey, "launching", { resumeAt: null });
       await agySessionQueue.enqueue(agyRetryQueueKey(record), async () => {
+        const latest = await jobStore.get(jobKey);
+        if (!isLegacyQuotaRetry(latest) || latest.resumeAt !== resumeAt) return;
+        const updated = await jobStore.transition(jobKey, "launching", { resumeAt: null });
+        let capabilityToken;
+        try { capabilityToken = notebookLmCapabilities
+          ? (await notebookLmCapabilities.issue({ jobKey })).token : null; }
+        catch {
+          await jobStore.transition(jobKey, "failed", { error: "NotebookLM capability issuance failed during quota recovery" });
+          throw Error("NOTEBOOKLM_CAPABILITY_ISSUANCE_FAILED");
+        }
         await postAgyRecoveryActivity(record, "Quota recovery started. Resuming the existing Antigravity conversation.");
         await recordResumedConversation(jobStore, jobKey, updated.conversationId, "quota_retry");
-        await startAntigravity(job, record.taskFile, record.workspace, jobKey, updated.conversationId);
+        await startAntigravity(job, record.taskFile, record.workspace, jobKey,
+          updated.conversationId, null, null, capabilityToken);
       });
     })().catch(async error => {
       console.error("AGY scheduled resume failed:", error);
@@ -557,7 +630,8 @@ function scheduleAgyResume(jobKey, resumeAt) {
   agyResumeTimers.set(jobKey, timer);
 }
 
-function startAntigravity(job, filename, workspace, jobKey, conversationId = null, onVerifiedConversation = null, credential = null) {
+function startAntigravity(job, filename, workspace, jobKey, conversationId = null,
+  onVerifiedConversation = null, credential = null, notebookLmCapabilityToken = null) {
   return new Promise((resolve, reject) => {
   const sessionId = extractAgentSessionId(job);
 
@@ -576,13 +650,15 @@ function startAntigravity(job, filename, workspace, jobKey, conversationId = nul
   const antigravityEnv = { ...process.env };
   delete antigravityEnv.LINEAR_API_KEY;
   delete antigravityEnv.LINEAR_ACCESS_TOKEN;
+  if (notebookLmCapabilityToken) antigravityEnv.NOTEBOOKLM_MCP_TOKEN = notebookLmCapabilityToken;
+  else delete antigravityEnv.NOTEBOOKLM_MCP_TOKEN;
   // Python owns the completion callback; AGY itself must not inherit the secret.
   // The Python runner strips BRIDGE_SHARED_SECRET from its own child process.
 
   const agyLaunch = buildAntigravityLaunch({
     pythonBin: PYTHON_BIN, runnerPath: RUN_AGENT_PATH, sessionId,
     taskFile: filename, conversationId, workspace, projectDir: PROJECT_DIR,
-    credential, env: antigravityEnv,
+    credential, notebookLmCapabilityToken, env: antigravityEnv,
   });
   const agentProcess = spawn(agyLaunch.command, agyLaunch.args, agyLaunch.options);
 
@@ -751,7 +827,8 @@ async function postTraeActivity(context, body, activityType = "thought") {
   }
 }
 
-async function startChatgptOpenCode(job, workspace, jobKey, credential) {
+async function startChatgptOpenCode(job, workspace, jobKey, credential,
+  notebookLmCapabilityToken = null) {
   const prompt = extractPromptContext(job);
   const agentSessionId = extractAgentSessionId(job);
   const callback = job.completionUrl || job.payload?.data?.completionUrl;
@@ -774,6 +851,8 @@ async function startChatgptOpenCode(job, workspace, jobKey, credential) {
   try {
     launch = buildOpenCodeLaunch({
       workspace, prompt, sessionId: prior?.opencodeSessionId || null,
+      notebookLmCapabilityToken,
+      notebookLmConfigPath: "/opt/state/agents/chatgpt-cli/notebooklm-session.json",
     });
   } catch (error) {
     await jobStore.transition(jobKey, "failed", { error: error.message });

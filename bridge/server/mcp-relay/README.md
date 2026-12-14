@@ -1,17 +1,113 @@
-# Local-only MCP relay foundation (ABR-94)
+# NotebookLM MCP relay
 
-`index.mjs` independently implements a **test-only** local Streamable-HTTP-like JSON-RPC subset plus an outbound WebSocket paired-agent channel. It binds solely to 127.0.0.1 with an ephemeral port and accepts only explicit 127.0.0.1 Host/Origin identities; no production server, OAuth, Cloudflare listener, profile deployment, or agent execution is activated.
+The relay exposes the existing notebooklm-py Streamable HTTP service through a
+separate authenticated, host-local Unix socket.
 
-`createLocalMcpRelay({ clientToken, agentToken, deviceId, profile })` accepts separate >=32-character test secrets and a fixed approved device identity. Only `list_devices` and bounded `read_file` are executable. All other tool names, device IDs, websocket credentials, origin/header spoofing and public capability-link paths are denied; profile names cannot elevate authority. HTTP body and pending-request lifetimes are limited; serialized host replies have a separate wire-byte cap and protocol errors close only the paired connection, never the listener. The protocol fixture is pinned to 2025-06-18 and **does not claim conformance to current external MCP clients**; full protocol/Auth/HTTP deployment belongs to ABR-95. The paired read-only host uses a Linux-only race-resistant dirfd file opener; macOS/Windows safe filesystem access must be independently implemented in ABR-96/97.
+- Upstream: http://127.0.0.1:9420/mcp
+- Relay: `/run/notebooklm-relay/mcp.sock`, path `/mcp/notebooklm`.
+- Health: `curl --unix-socket /run/notebooklm-relay/mcp.sock http://localhost/health`.
+- systemd owns the socket and its root-controlled parent. No TCP relay listener.
+- No Cloudflare route or public ingress is configured.
 
-Consult [ABR-94 source audit](../../../docs/audits/mcp/README.md), the machine-readable [tool matrix](../../../docs/audits/mcp/tool-parity.json) and `scripts/test-mcp-foundation.mjs` before extending. **Never import the test listener from `agent-bridge-runtime.mjs` or run it as a system service.** ABR-95 owns remote ingress; ABR-99 owns authenticated Linear integration.
+## Runtime identities and data boundary
 
-## OAuth resource-server boundary and dual-era request validation (ABR-95)
+The Bridge does not write capability records directly. A dedicated
+`notebooklm-authority` service owns `/opt/state/notebooklm-capabilities`
+(`notebooklm-authority:notebooklm-capability`, mode 2750; records mode 0640).
+It accepts capability issue, lookup and revocation requests over a private
+Unix socket. The socket is accessible to the Bridge service identity, but each
+request also requires an HMAC signature, timestamp and one-time nonce.
 
-The optional `createLocalMcpRelay({ oauthResource })` path accepts a trusted, operator-configured `createResourceAuthorizer` from [oauth-resource.mjs](oauth-resource.mjs), which checks signed access tokens, exact issuer and resource audience (RFC 7519 single-audience JWT string or singleton array only), explicit registered client ID/user/device/tool grants, scopes, expiry, and revocation on every authenticated call. [protocol-compat.mjs](protocol-compat.mjs) recognizes modern MCP 2026-07-28 stateless `server/discover` and legacy 2025-11-25/2025-06-18 `initialize`, checking mirrored request headers and returning the spec-assigned `HeaderMismatch` / `UnsupportedProtocolVersion` errors. Only read-only ABR-94 tools are offered. A test-only PKCE issuer in `scripts/fixtures/` never enters the runtime.
+The Bridge receives the authority secret through an inherited memory-backed
+file descriptor from the root privilege-drop wrapper. It reads and closes the
+file descriptor before dispatching work; ordinary agent subprocesses do not
+inherit the descriptor or secret. The authority service validates the signed
+request against the approved Registry v2 worker identity, allowlist, job
+state, session, tenant, issue, expiry and capability digest before writing.
 
-The [ABR-95 security, Cloudflare, compatibility, and rollback plan](../../../docs/audits/mcp/OAUTH_EDGE.md) details configuration boundaries, the deliberately **local-only** status and remaining SDK/transport/client integration requirements; no process is automatically installed, exposed or started.
+The `notebooklm-relay` service identity belongs to
+`notebooklm-capability` and receives read-only access to the capability store.
+`agent-bridge` is deliberately excluded from that group and has no direct
+filesystem write access. The Bridge systemd drop-in does not grant the store
+as a writable path. The relay does not receive access to the private job
+ledger, Bridge secrets, Google cookies, or the notebooklm-mcp service
+environment.
 
-## ABR-98 — OAuth-only core/focused/full profile gateway
+The relay reads the deployed `agents/registry.json` to enforce each agent's
+current NotebookLM tool allowlist. Capability records include the Bridge-issued
+active job state. Terminal job state is persisted durably even when authority revocation fails;
+startup reconciliation revokes interrupted jobs. The relay checks a live
+job-admission socket created by the root wrapper before dropping privileges.
+The root-owned parent and socket cannot be replaced by an agent process.
+Revoked, expired, non-active or revocation-pending records are denied.
 
-`tool-profiles.mjs` reconciles the 50-name [pinned inventory](../../../docs/audits/mcp/tool-parity.json) while advertising only **implemented, registered and granted** handlers. `core`, `focused`, `full` affect discovery only, not permission. The optional `toolProfileBinding` for `createLocalMcpRelay` requires the existing OAuth resource verifier and a separately injected trusted session-handle resolver; an exact-name call still needs OAuth tool scope and private session capabilities. The default ABR-94/95 two-tool relay and legacy shared bearer never expose expanded tools. Dangerous plugin/transfer and admin tools remain denied absent separately reviewed handlers/grants. A signed JWT is verified once per HTTP request; each advertised or invoked tool is independently checked using an opaque verifier-created proof tied to private scope/device grants, expiry and revocation. Forged proofs and mutation of public Set fields cannot elevate access; [ABR-98 runbook and measured schema benchmark](../../../docs/audits/mcp/PROFILES.md).
+The authority HMAC key is supplied as `NOTEBOOKLM_AUTHORITY_SECRET` by the
+canonical 1Password Environment. It must contain at least 32 bytes. The Bridge
+wrapper treats it as optional while the feature is disabled, but passes it to
+the Bridge only through the private file descriptor. The authority service
+requires it to start.
+
+## Agent transports
+
+The ChatGPT CLI/OpenCode v2 launcher supplies a per-process OpenCode override
+only when a job-scoped capability is present and adds `--standalone` so the
+private OpenCode server inherits that job's environment instead of reusing the
+shared background service. OpenCode uses its local stdio transport with
+`{env:NOTEBOOKLM_MCP_TOKEN}` substitution. Gemini CLI uses its
+agent-only `~/.gemini/settings.json` MCP entry and expands the bearer from its
+`env` block. Antigravity uses its global `~/.gemini/config/mcp_config.json`
+stdio entry and inherits the capability from the job process. All three use
+the same stdio adapter, which forwards MCP messages to the loopback relay and
+never writes the bearer to stdout or process arguments.
+
+The approved tools are notebook_list, notebook_describe, source_list,
+source_read, source_search, chat_ask, chat_start, chat_status, and chat_cancel.
+Discovery is filtered and every tool call is checked again. NotebookLM answer
+content, citations and conversation IDs pass through unchanged.
+
+## Tenant notebook scope
+
+The root-owned, mode 0644 `/opt/config/agent-bridge/notebooklm-scope.json`
+policy is re-read on every tool call. Its schema is version 1 with a `tenants`
+object keyed by canonical organization UUID; each value is an array of
+objects with `id` (canonical notebook UUID) and `conversationIds` (explicit
+approved conversation IDs). The installer creates an empty policy by default
+and preserves existing policy. No notebook is assigned to multiple tenants.
+Notebook discovery returns only configured IDs, not the account-wide catalog.
+All notebook references must be exact IDs. Because notebooklm-py implicitly
+reuses the most recent conversation, chat operations require an explicit
+approved conversation ID. Detached chat start and task-ID polling/cancellation
+remain denied until a safe ownership and new-conversation mechanism exists.
+The dedicated nftables guard restricts direct upstream port 9420 to the
+relay UID and root; agents must use the authorized Unix-socket relay. The
+installer installs a service dependency before activating the relay. Host
+firewall administration must preserve this dedicated table.
+
+## Installation and activation
+
+Run scripts/linux/install-notebooklm-relay.sh as root to create the separate
+authority and relay identities, authority-owned capability directory, private
+Unix socket runtime, upstream firewall guard, service units and agent-only MCP configuration. The
+installer stops the Bridge, authority and relay before changing supplementary
+groups and store ownership. It rejects hard-linked records and special files
+rather than changing their ownership, then leaves the Bridge stopped. The
+installer installs but leaves the authority unit disabled until the canonical
+1Password Environment contains `NOTEBOOKLM_AUTHORITY_SECRET`. It starts the
+read-only relay independently. Once the secret is present, run
+`systemctl enable --now notebooklm-authority.service`; after its socket is
+ready, start `agent-bridge.service` to restore Bridge processing. The
+NotebookLM feature flag remains default-off until separately enabled.
+
+`BRIDGE_NOTEBOOKLM_MCP_ENABLED` remains false by default. After this branch is
+merged and deployed, add the authority secret to the canonical 1Password
+Environment, start `notebooklm-authority.service`, and restart
+`agent-bridge.service`. Only then enable the feature flag and restart the
+Bridge. Until activation, no agent capability can be issued.
+
+Tests:
+- scripts/test-notebooklm-authority-ipc.mjs
+- scripts/test-notebooklm-capability.mjs
+- scripts/test-notebooklm-mcp-proxy.mjs
+- scripts/test-notebooklm-relay.mjs
+- scripts/test-notebooklm-installer.py
+- scripts/test-notebooklm-service-exec.py

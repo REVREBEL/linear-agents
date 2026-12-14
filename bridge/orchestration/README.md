@@ -93,3 +93,14 @@ The ABR-106 review hardening binds `operationId`, canonical
 canonical active job immediately before local provider send. The dispatcher
 retains failed or uncertain operation claims; no admission is inferred
 from a task prompt or receipt alone.
+
+
+## ABR-132 — NotebookLM launch contract
+
+Issue the capability at actual local queue execution, not while a job waits.
+Managed launch preserves the configured isolated HOME and receives only the
+job-scoped bearer; a capability-enabled ChatGPT CLI launch uses a private
+standalone OpenCode process. Gemini Warp launches remain unchanged and do not
+receive the local relay token. Failed launches transition out of launching;
+terminal transitions, startup reconciliation and the live-admission check deny
+stale capabilities. See the [relay contract](../server/mcp-relay/README.md).

@@ -25,3 +25,17 @@ Local preparation requires a non-empty direct task before memory context can be 
 ## Mock Agent runtime boundary
 
 Mock Agent does not execute a local coding process and does not use repository task preparation or the local-agent memory checkpoint lifecycle. Its task envelope is stored with mode `0600` under the canonical runtime `linear-jobs/mock/<safeJobId>.json` path, outside the repository workspace. The operator scripts `mock-agent-submit.mjs` and `mock-agent-end.mjs` consume that job file. Linear API actions use the Mock Worker OAuth installation; no local `MOCK_LINEAR_API_KEY` is persisted. The completion callback is restricted to `https://linear-mock.revrebel.io/complete`.
+
+## ABR-132 NotebookLM session capability
+
+For approved local Bridge agents (antigravity, chatgpt-cli, gemini), local
+preparation persists the authenticated Linear organization and agent-session
+IDs in the canonical job ledger. When BRIDGE_NOTEBOOKLM_MCP_ENABLED=true, the
+Bridge issues a job-bound capability at launch through the separate authority.
+Only its digest and immutable binding are stored in the ledger; the bearer is
+passed only to the approved launch process as NOTEBOOKLM_MCP_TOKEN. Gemini
+Warp is not given a local capability. Active jobs can renew their capability
+within the hard lifetime limit. Terminal state is durable even if revocation
+fails; the root-created live-admission socket rejects terminal, stale or
+revocation-pending records. Startup reconciliation revokes interrupted jobs.
+See the [relay owner README](../bridge/server/mcp-relay/README.md).

@@ -18,6 +18,10 @@ context:
 
 `linear-agent-bridge/agent-bridge.mjs` is the stable **thin runtime loader** for systemd, LaunchAgent and CLI. The real implementation is `server/agent-bridge-runtime.mjs`, which pins `PROJECT_DIR` to the loader's original location. Flat legacy `bridge/*.mjs` files are import-only compatibility shims; new code should use the canonical modules. See `docs/ABR28_P5_VALIDATION.md`.
 
+## ABR-132 — Job-scoped NotebookLM relay
+
+Local agent dispatch uses the existing job ledger and Registry v2 grants to issue, renew and revoke an opaque capability. The authority service stores records outside the Bridge identity's writable paths. The relay checks live job admission through a root-created Unix socket and tenant scope before forwarding a permitted tool. Neither the existing HTTP admission route nor remote-agent routing changes. See [relay ownership and deployment](server/mcp-relay/README.md).
+
 ## Isolated MCP source audit and local-only test foundation (ABR-94)
 
 `server/mcp-relay/` and `agent/mcp-host-agent/` contain a separately instantiated **read-only local fixture** that is **not imported or enabled** by the running Bridge server. Its source provenance, exact 30/42/3 tool dispositions and security gates are documented at [ABR-94 source audit](../docs/audits/mcp/README.md). Future ABR-95–99 tasks must add authorization, the real privileged executor, multi-host routing and trusted submission as adapters, not a parallel job ledger.
