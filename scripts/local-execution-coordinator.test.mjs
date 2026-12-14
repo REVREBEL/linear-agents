@@ -281,3 +281,41 @@ test("bridge wires the coordinator after admission, keeps Mac execution and resp
   assert.match(source, /jobsDir: JOBS_DIR/);
   assert.match(source, /server\.listen\(PORT, HOST,/);
 });
+
+test("NotebookLM capability is issued only for approved agents and passed only to their process launchers", async () => {
+  for (const agent of ["antigravity", "chatgpt-cli", "gemini"]) {
+    const f = harness(agent, {
+      notebookLmCapabilities: {
+        issue: async ({ jobKey }) => {
+          assert.equal(jobKey, agent + ":delivery-1");
+          return { token: "nbm1." + agent + ".session-token" };
+        },
+      },
+    });
+    await coordinateLocalExecution(f.args);
+    const detail = f.events.find(event => event[0] === "dispatch")[2];
+    assert.equal(detail.notebookLmCapabilityToken, "nbm1." + agent + ".session-token");
+  }
+  for (const agent of ["mock", "chatgpt", "trae", "gemma"]) {
+    const f = harness(agent, {
+      notebookLmCapabilities: {
+        issue: async () => { throw Error("unsupported agent must not receive a capability"); },
+      },
+    });
+    await coordinateLocalExecution(f.args);
+    const detail = f.events.find(event => event[0] === "dispatch")[2];
+    assert.equal(detail.notebookLmCapabilityToken, undefined);
+  }
+});
+
+test("NotebookLM capability issuance failure fails the job before dispatch", async () => {
+  const f = harness("gemini", {
+    notebookLmCapabilities: {
+      issue: async () => { throw Error("session not eligible"); },
+    },
+  });
+  await assert.rejects(coordinateLocalExecution(f.args), /NOTEBOOKLM_CAPABILITY_ISSUANCE_FAILED/);
+  assert.equal(f.events.some(event => event[0] === "dispatch"), false);
+  const failed = f.events.find(event => event[0] === "transition" && event[2] === "failed");
+  assert.equal(failed[3].error, "NotebookLM capability could not be bound to the admitted agent session");
+});

@@ -62,6 +62,7 @@ async function prepareMockAgentTask({ job, route, safeJobId, jobsDir, extractPro
 export async function coordinateLocalExecution({
   job, route, agent, jobKey, safeJobId, credential, host,
   jobStore, jobsDir, activeTaskMemory, drainProgressWrites, retrieveMemuMemory,
+  notebookLmCapabilities = null,
   loadVerifiedMemoryReference = null,
   extractDirectTask, extractPromptContext, extractAgentSessionId,
   agySessionQueue, readAgyProjectConversation, saveAgyProjectConversation,
@@ -128,6 +129,17 @@ export async function coordinateLocalExecution({
   }
 
   if (agent !== "trae") await jobStore.transition(jobKey, "launching", { attempts: 1 });
+  let notebookLmCapabilityToken = null;
+  if (notebookLmCapabilities && ["antigravity", "chatgpt-cli", "gemini"].includes(agent)) {
+    try {
+      notebookLmCapabilityToken = (await notebookLmCapabilities.issue({ jobKey })).token;
+    } catch {
+      await jobStore.transition(jobKey, "failed", {
+        error: "NotebookLM capability could not be bound to the admitted agent session",
+      });
+      throw Error("NOTEBOOKLM_CAPABILITY_ISSUANCE_FAILED");
+    }
+  }
   if (agent === "mock") {
     await dispatchers.mock({ jobStore, jobKey, filename });
   } else if (agent === "antigravity") {
@@ -135,12 +147,14 @@ export async function coordinateLocalExecution({
       job: routedJob, route, filename, workspace, jobKey, credential,
       agySessionQueue, extractAgentSessionId, readAgyProjectConversation,
       saveAgyProjectConversation, recordResumedConversation, startAntigravity,
+      notebookLmCapabilityToken,
       jobStore,
     });
   } else if (agent === "chatgpt-cli") {
     dispatchers.chatgptCli({
       job: routedJob, workspace, jobKey, credential,
       enqueueChatgptHandoff, startChatgptOpenCode, jobStore,
+      notebookLmCapabilityToken,
     });
   } else if (agent === "chatgpt") {
     await dispatchers.chatgptHuman({
@@ -166,7 +180,7 @@ export async function coordinateLocalExecution({
       geminiBin, geminiLaunchMode, geminiArgsTemplate,
       jobStore, extractPromptContext, startGeminiInWarp,
       buildGeminiLaunch, buildGenericArgs, maskArg, attachProcessLogs,
-      spawnProcess,
+      spawnProcess, notebookLmCapabilityToken,
     });
   } else {
     await jobStore.transition(jobKey, "failed", { error: "Unknown agent host" });

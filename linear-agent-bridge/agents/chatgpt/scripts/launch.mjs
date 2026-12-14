@@ -27,6 +27,8 @@ export function buildOpenCodeLaunch({
   model = process.env.CHATGPT_OPENCODE_MODEL || "",
   runAsUser = process.env.CHATGPT_OPENCODE_USER || "",
   workspace, prompt, sessionId = null,
+  notebookLmCapabilityToken = null,
+  notebookLmConfigPath = null,
   env = process.env,
 }) {
   if (typeof workspace !== "string" || !workspace.startsWith("/") ||
@@ -38,13 +40,25 @@ export function buildOpenCodeLaunch({
     throw Error("CHATGPT_OPENCODE_MODEL must be a provider/model identifier");
   }
   if (sessionId && !/^ses_[a-zA-Z0-9]+$/.test(sessionId)) throw Error("Invalid OpenCode session ID");
-  const args = ["run", "--format", "json", ...(model ? ["--model", model] : []),
+  // A session-scoped MCP capability must stay inside this invocation. The
+  // shared OpenCode service does not inherit the job's environment.
+  const args = [...(notebookLmCapabilityToken ? ["--standalone"] : []),
+    "run", "--format", "json", ...(model ? ["--model", model] : []),
     ...(sessionId ? ["--session", sessionId] : []), prompt];
   const childEnv = { ...env };
   // The agent uses its own ChatGPT OAuth login; never pass bridge-wide
   // secrets or unrelated personal/Linear credentials into model tools.
   for (const key of ["BRIDGE_SHARED_SECRET", "LINEAR_API_KEY", "LINEAR_ACCESS_TOKEN",
     "CHATGPT_LINEAR_API_KEY", "CLOUDFLARE_API_TOKEN"]) delete childEnv[key];
+  if (notebookLmCapabilityToken) {
+    childEnv.NOTEBOOKLM_MCP_TOKEN = notebookLmCapabilityToken;
+    if (typeof notebookLmConfigPath !== "string" || !notebookLmConfigPath.startsWith("/")) {
+      throw Error("NOTEBOOKLM_OPENCODE_CONFIG_REQUIRED");
+    }
+    childEnv.OPENCODE_CONFIG = notebookLmConfigPath;
+  } else {
+    delete childEnv.NOTEBOOKLM_MCP_TOKEN;
+  }
   if (runAsUser && !/^[a-z_][a-z0-9_-]{0,31}$/.test(runAsUser)) throw Error("Invalid CHATGPT_OPENCODE_USER");
   if (process.platform === "linux" && runAsUser) {
     throw Error("CHATGPT_OPENCODE_USER is unsupported on Linux; configure OpenCode under the bridge account");

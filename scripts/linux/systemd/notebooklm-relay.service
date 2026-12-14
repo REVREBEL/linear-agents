@@ -1,0 +1,47 @@
+[Unit]
+Description=NotebookLM Session-Scoped MCP Relay
+Wants=network-online.target
+Requires=notebooklm-mcp.service
+After=network-online.target notebooklm-mcp.service
+
+[Service]
+Type=simple
+User=notebooklm-relay
+Group=notebooklm-relay
+SupplementaryGroups=notebooklm-capability
+WorkingDirectory=/opt/services/notebooklm-relay
+Environment=NODE_ENV=production
+Environment=NOTEBOOKLM_CAPABILITY_DIR=/opt/state/notebooklm-capabilities
+Environment=NOTEBOOKLM_REGISTRY_PATH=/opt/services/agent-bridge/agents/registry.json
+Environment=NOTEBOOKLM_UPSTREAM_URL=http://127.0.0.1:9420/mcp
+Environment=NOTEBOOKLM_RELAY_HOST=127.0.0.1
+Environment=NOTEBOOKLM_RELAY_PORT=9430
+ExecStart=/opt/bin/node /opt/services/notebooklm-relay/notebooklm-relay-server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadOnlyPaths=/opt/state/notebooklm-capabilities /opt/services/agent-bridge/agents/registry.json /opt/services/notebooklm-relay
+
+[Install]
+WantedBy=multi-user.target

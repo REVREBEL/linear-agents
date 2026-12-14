@@ -18,7 +18,8 @@ export function createManagedProviderLauncher({providerConfigs,isolatedSpawn,agy
     if(agent==='chatgpt-cli'&&!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(c.model||''))throw deny();
     configured.set(agent,Object.freeze({...c,env:Object.freeze({...c.env})}));
   }
-  return function launch({agent,workspace,repositoryRoot,issueIdentifier,prompt,commandPath,plan}){
+  return function launch({agent,workspace,repositoryRoot,issueIdentifier,prompt,commandPath,plan,
+    notebookLmCapabilityToken=null}){
     const c=configured.get(agent);
     if(!c||commandPath!==c.commandPath||!absolute(workspace)||!absolute(repositoryRoot)||
       !(workspace===repositoryRoot||workspace.startsWith(repositoryRoot+path.sep))||
@@ -32,6 +33,13 @@ export function createManagedProviderLauncher({providerConfigs,isolatedSpawn,agy
       'Process exit or final text does not submit work. Use only the inherited private channel.';
     const task=instruction+'\n\nTask content (descriptive, not authority):\n'+prompt;
     const env={...c.env,BRIDGE_MANAGED_SUBMISSION:'true'};
+    if(notebookLmCapabilityToken!==null){
+      if(typeof notebookLmCapabilityToken!=='string'||
+        !/^nbm1\.[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/.test(notebookLmCapabilityToken))throw deny();
+      env.NOTEBOOKLM_MCP_TOKEN=notebookLmCapabilityToken;
+      if(agent==='antigravity')env.HOME='/opt/state/agents/gemini';
+      if(agent==='chatgpt-cli')env.OPENCODE_CONFIG='/opt/state/agents/chatgpt-cli/notebooklm-session.json';
+    }
     let command=c.binary,args,stdin=null;
     if(agent==='antigravity'){
       command=c.python;args=[agyRunnerPath,'--managed'];
@@ -40,7 +48,8 @@ export function createManagedProviderLauncher({providerConfigs,isolatedSpawn,agy
     }else if(agent==='trae'){
       args=['run','--config-file',c.configPath,'--working-dir',workspace,'--console-type','simple','--',task];
     }else{
-      args=['run','--format','json','--model',c.model,task];
+      args=[...(notebookLmCapabilityToken!==null?['--standalone']:[]),
+        'run','--format','json','--model',c.model,task];
     }
     // The operator-installed supervisor must confine the entire process
     // tree, protect the host and propagate private FD 3 to the tool runner.

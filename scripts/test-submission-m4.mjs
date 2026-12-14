@@ -17,7 +17,7 @@ const providers=['antigravity','trae','chatgpt-cli'];
 const argsFor=(mode,issue)=>mode==='none'?['-e','process.exit(0)']:
   mode==='wait'?['-e','setTimeout(()=>{},10000)']:
     [cli,...(['failed','blocked'].includes(mode)?['--'+mode]:[]),issue,'Fixture submission'];
-async function fixture(t,agent,{mode='success',wrongIssue=false,lost=null}={}){
+async function fixture(t,agent,{mode='success',wrongIssue=false,lost=null,notebookLmCapabilities=null}={}){
   const s={...defaultScope,agentId:agent,tenantId:uuid(3),jobKey:agent+':managed-fixture',
     appId:String(123+providers.indexOf(agent)),installationId:String(456+providers.indexOf(agent))};
   const x=await setup(t,{fixtureScope:s,lost});
@@ -39,9 +39,14 @@ async function fixture(t,agent,{mode='success',wrongIssue=false,lost=null}={}){
       launch=spec;
       assert.equal(context.agent,agent);
       assert.equal(spec.options.cwd,s.repositoryRoot);
-      assert.deepEqual(Object.keys(spec.options.env).sort(),(agent==='antigravity'?
+      const expectedEnv=agent==='antigravity'?
         ['HOME','PATH','BRIDGE_MANAGED_SUBMISSION','ANTIGRAVITY_BIN','ANTIGRAVITY_WORKSPACE','ANTIGRAVITY_MODE']:
-        ['HOME','PATH','BRIDGE_MANAGED_SUBMISSION']).sort());
+        ['HOME','PATH','BRIDGE_MANAGED_SUBMISSION'];
+      if(spec.options.env.NOTEBOOKLM_MCP_TOKEN) {
+        expectedEnv.push('NOTEBOOKLM_MCP_TOKEN');
+        if(agent==='chatgpt-cli')expectedEnv.push('OPENCODE_CONFIG');
+      }
+      assert.deepEqual(Object.keys(spec.options.env).sort(),expectedEnv.sort());
       assert.ok(!JSON.stringify(spec).includes('fixture-linear-oauth'));
       assert.ok(!JSON.stringify(spec).includes('fixture-worker-secret'));
       // Mock native harness. Execute the actual CLI with inherited FD 3.
@@ -54,7 +59,8 @@ async function fixture(t,agent,{mode='success',wrongIssue=false,lost=null}={}){
     resolvePlan:async()=>({agentId:agent,repository:REPO,repositoryRoot:s.repositoryRoot,
       issueUuid:s.issueUuid,branch:s.branch,base:s.base,appId:s.appId,installationId:s.installationId,
       jobKey:s.jobKey,tenantId:s.tenantId,sessionId:s.sessionId,workspace:s.repositoryRoot,projectId:"fixture",role:"coding",
-      commandPath:config[agent].commandPath,expiresAt:Date.now()+30000}),launchProvider});
+      commandPath:config[agent].commandPath,expiresAt:Date.now()+30000}),launchProvider,
+    notebookLmCapabilities});
   const job={issueMetadata:{id:s.issueUuid,identifier:s.issueIdentifier},agentSessionId:s.sessionId,
     organizationId:s.tenantId,payload:{data:{promptContext:'Implement fixture'}}};
   const route={ok:true,executionHost:'bridge-server',repository:REPO,repositoryRoot:s.repositoryRoot,
@@ -172,4 +178,40 @@ test('M4 startup recovers only legacy quota waits, even when managed service is 
   const runtime=await readFile(new URL('../bridge/server/agent-bridge-runtime.mjs',import.meta.url),'utf8');
   assert.ok(runtime.includes('if (isLegacyQuotaRetry(record)) scheduleAgyResume(record.key, record.resumeAt);'));
   assert.ok(runtime.includes('if (!isLegacyQuotaRetry(record) || record.resumeAt !== resumeAt) return;'));
+});
+
+test('M4 managed NotebookLM capability issuance failure fails the launching job before native spawn', async t => {
+  for (const agent of ['antigravity','chatgpt-cli']) {
+    await t.test(agent, async t => {
+      const x=await fixture(t,agent,{notebookLmCapabilities:{
+        issue:async()=>{throw Error('private capability store detail');},
+      }});
+      await assert.rejects(x.runner.run(x.params),/MANAGED_SUBMISSION_DENIED/);
+      const row=await x.jobStore.get(x.s.jobKey);
+      assert.equal(row.state,'failed');
+      assert.match(row.error,/NotebookLM capability could not be bound/);
+      assert.equal(x.getLaunch(),undefined);
+      assert.equal(x.effects.length,0);
+    });
+  }
+});
+
+test('M4 managed Antigravity and ChatGPT CLI receive only their job-scoped NotebookLM capability', async t => {
+  for (const agent of ['antigravity','chatgpt-cli']) {
+    await t.test(agent, async t => {
+      const token='nbm1.11111111-1111-4111-8111-111111111111.'+'a'.repeat(43);
+      let expectedJobKey;
+      const x=await fixture(t,agent,{notebookLmCapabilities:{
+        issue:async ({jobKey})=>{
+          assert.equal(jobKey,expectedJobKey);
+          return {token};
+        },
+      }});
+      expectedJobKey=x.s.jobKey;
+      await x.runner.run(x.params);
+      assert.equal(x.getLaunch().options.env.NOTEBOOKLM_MCP_TOKEN,token);
+      if(agent==='chatgpt-cli')assert.equal(x.getLaunch().args[0],'--standalone');
+      assert.equal((await x.jobStore.get(x.s.jobKey)).state,'completed');
+    });
+  }
 });

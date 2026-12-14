@@ -116,7 +116,16 @@
             "LINEAR_ACCESS_TOKEN"
           ],
           "mcpToolAllowlist": [
-            "github/list_commits"
+            "github/list_commits",
+            "notebooklm/notebook_list",
+            "notebooklm/notebook_describe",
+            "notebooklm/source_list",
+            "notebooklm/source_read",
+            "notebooklm/source_search",
+            "notebooklm/chat_ask",
+            "notebooklm/chat_start",
+            "notebooklm/chat_status",
+            "notebooklm/chat_cancel"
           ],
           "handoff_targets": [
             "chatgpt-playwright",
@@ -232,7 +241,17 @@
           "blast_radius": "Low",
           "credential_model": "none",
           "envStripPatterns": [],
-          "mcpToolAllowlist": [],
+          "mcpToolAllowlist": [
+            "notebooklm/notebook_list",
+            "notebooklm/notebook_describe",
+            "notebooklm/source_list",
+            "notebooklm/source_read",
+            "notebooklm/source_search",
+            "notebooklm/chat_ask",
+            "notebooklm/chat_start",
+            "notebooklm/chat_status",
+            "notebooklm/chat_cancel"
+          ],
           "handoff_targets": []
         }
       },
@@ -290,7 +309,17 @@
           "blast_radius": "Low",
           "credential_model": "none",
           "envStripPatterns": [],
-          "mcpToolAllowlist": [],
+          "mcpToolAllowlist": [
+            "notebooklm/notebook_list",
+            "notebooklm/notebook_describe",
+            "notebooklm/source_list",
+            "notebooklm/source_read",
+            "notebooklm/source_search",
+            "notebooklm/chat_ask",
+            "notebooklm/chat_start",
+            "notebooklm/chat_status",
+            "notebooklm/chat_cancel"
+          ],
           "handoff_targets": []
         }
       },

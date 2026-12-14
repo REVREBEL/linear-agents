@@ -58,7 +58,7 @@ export async function verifyManagedSubmissionActivation(binding,repositoryRoot){
 }
 
 export function createManagedSubmissionService({hostBinding:b,jobStore,jobsDir,
-  projectsRoot,reviewInbox,reviewRoutingConfig,now=Date.now,
+  projectsRoot,reviewInbox,reviewRoutingConfig,notebookLmCapabilities=null,now=Date.now,
   allowRootForIsolatedTests=false,agyRunnerPath}){
   if(!b||!['resolvePlan','isolatedSpawn','loadPrivateKey','loadLinearToken',
     'loadWorkerSecret','verifyRecoveryRequest'].every(k=>typeof b[k]==='function')||
@@ -93,7 +93,7 @@ export function createManagedSubmissionService({hostBinding:b,jobStore,jobsDir,
         !b.publicationPolicies.some(p=>p.agentId===request.agent&&p.repository===request.repository))throw deny();
       return plan;
     },
-    launchProvider,launchProofs,enabled:true,now});
+    launchProvider,launchProofs,notebookLmCapabilities,enabled:true,now});
   // For the future authenticated MCP route: both entrypoints share this
   // live runner set, ingress, journal, publication adapters and review inbox.
   // Only the transport's trusted admission/tool verifiers can bind MCP jobs.

@@ -10,6 +10,7 @@ export function dispatchAntigravityAgent({
   job: routedJob, route, filename, workspace, jobKey, credential,
   agySessionQueue, extractAgentSessionId, readAgyProjectConversation,
   saveAgyProjectConversation, recordResumedConversation, startAntigravity,
+  notebookLmCapabilityToken = null,
   jobStore, issueRecoveryEnabled = process.env.ANTIGRAVITY_ISSUE_RECOVERY_ENABLED === "true",
   logger = console,
 }) {
@@ -47,7 +48,7 @@ export function dispatchAntigravityAgent({
       routedJob, filename, workspace, jobKey, conversationId,
       route.agyConversationMode === "reuse-existing"
         ? async id => saveAgyProjectConversation(route.projectId, workspace, id)
-        : null, credential
+        : null, credential, notebookLmCapabilityToken
     );
     if (route.agyConversationMode === "reuse-existing" && actualConversationId) {
       await saveAgyProjectConversation(route.projectId, workspace, actualConversationId);

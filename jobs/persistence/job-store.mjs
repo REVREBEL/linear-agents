@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 export function createJobStore(root) {
   const ledger = path.join(root, "job-state");
   const pendingWrites = new Map();
+  let revokeNotebookLmCapability = async () => {};
   const entryPath = (key) => path.join(ledger, crypto.createHash("sha256").update(key).digest("hex"));
   async function write(entry, record) {
     const temp = path.join(entry, `state.${crypto.randomUUID()}.tmp`);
@@ -15,6 +16,22 @@ export function createJobStore(root) {
   }
   async function read(entry) {
     return JSON.parse(await fs.readFile(path.join(entry, "state.json"), "utf8"));
+  }
+  function assertCapabilityIdentityUnchanged(current, patch) {
+    if (!current.notebooklmCapabilityId) return;
+    for (const field of ["agent", "agentSessionId", "organizationId", "issueId"]) {
+      if (Object.hasOwn(patch, field) && patch[field] !== current[field]) {
+        throw Error("NOTEBOOKLM_CAPABILITY_IDENTITY_IMMUTABLE");
+      }
+    }
+  }
+  async function serialize(key, task) {
+    const previous = pendingWrites.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(task);
+    pendingWrites.set(key, current);
+    try { return await current; } finally {
+      if (pendingWrites.get(key) === current) pendingWrites.delete(key);
+    }
   }
   return {
     async claim(key, metadata) {
@@ -36,18 +53,44 @@ export function createJobStore(root) {
       return { created: true, record };
     },
     async transition(key, state, updates = {}) {
-      // Serialize transitions per delivery to avoid close/spawn and crash races.
-      const previous = pendingWrites.get(key) || Promise.resolve();
-      const current = previous.catch(() => {}).then(async () => {
+      // Serialize transitions and metadata patches per delivery. Capabilities
+      // are revoked automatically whenever execution leaves an active state.
+      return serialize(key, async () => {
         const entry = entryPath(key);
-        const record = { ...await read(entry), ...updates, state, updatedAt: new Date().toISOString() };
+        const previousRecord = await read(entry);
+        assertCapabilityIdentityUnchanged(previousRecord, updates);
+        const record = { ...previousRecord, ...updates, state, updatedAt: new Date().toISOString() };
+        if (!["launching", "running"].includes(state) &&
+            record.notebooklmCapabilityId &&
+            record.notebooklmCapabilityRevokedAt == null) {
+          const revokedAt = new Date().toISOString();
+          await revokeNotebookLmCapability(record.notebooklmCapabilityId, {
+            at: Date.parse(revokedAt), reason: "execution_ended",
+          });
+          record.notebooklmCapabilityRevokedAt = revokedAt;
+        }
         await write(entry, record);
         return record;
       });
-      pendingWrites.set(key, current);
-      try { return await current; } finally {
-        if (pendingWrites.get(key) === current) pendingWrites.delete(key);
-      }
+    },
+    setNotebookLmCapabilityRevoker(revoker) {
+      if (typeof revoker !== "function") throw TypeError("NOTEBOOKLM_CAPABILITY_REVOKER_REQUIRED");
+      revokeNotebookLmCapability = revoker;
+    },
+    async update(key, updater) {
+      if (typeof updater !== "function") throw TypeError("JOB_LEDGER_UPDATER_REQUIRED");
+      return serialize(key, async () => {
+        const record = await read(entryPath(key));
+        const patch = await updater(Object.freeze({ ...record }));
+        if (!patch || typeof patch !== "object" || Array.isArray(patch) ||
+            Object.hasOwn(patch, "state") || Object.hasOwn(patch, "key")) {
+          throw TypeError("INVALID_JOB_LEDGER_PATCH");
+        }
+        assertCapabilityIdentityUnchanged(record, patch);
+        const updated = { ...record, ...patch, updatedAt: new Date().toISOString() };
+        await write(entryPath(key), updated);
+        return updated;
+      });
     },
     async reconcile() {
       await fs.mkdir(ledger, { recursive: true, mode: 0o700 });
@@ -62,8 +105,21 @@ export function createJobStore(root) {
           continue;
         }
         if (["received", "queued", "running", "launching"].includes(record.state)) {
-          // Do not blindly re-run an agent whose side effects may have succeeded.
-          await write(entry, { ...record, previousState: record.state, state: "interrupted", updatedAt: new Date().toISOString(), recoveryReason: "Bridge started without verified completion" });
+          // Revoke before recording interruption; a relay must fail closed
+          // even if the following ledger write fails.
+          const revokedAt = new Date().toISOString();
+          if (record.notebooklmCapabilityId && record.notebooklmCapabilityRevokedAt == null) {
+            await revokeNotebookLmCapability(record.notebooklmCapabilityId, {
+              at: Date.parse(revokedAt), reason: "bridge_restarted",
+            });
+          }
+          await write(entry, {
+            ...record, previousState: record.state, state: "interrupted",
+            updatedAt: revokedAt,
+            recoveryReason: "Bridge started without verified completion",
+            ...(record.notebooklmCapabilityId && record.notebooklmCapabilityRevokedAt == null
+              ? { notebooklmCapabilityRevokedAt: revokedAt } : {}),
+          });
           interrupted++;
         }
       }

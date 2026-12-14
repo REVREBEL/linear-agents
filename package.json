@@ -39,7 +39,7 @@
     "mcp:executor:test": "node --test scripts/test-mcp-executor.mjs",
     "mcp:devices:test": "node --test scripts/test-mcp-device-routing.mjs",
     "mcp:profiles:test": "node --test scripts/test-mcp-profiles.mjs scripts/test-mcp-structure.mjs scripts/test-mcp-documents.mjs",
-    "mcp:bridge:test": "node --test scripts/test-mcp-bridge-integration.mjs",
+    "mcp:bridge:test": "node --test scripts/test-mcp-bridge-integration.mjs scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-mcp-proxy.mjs scripts/test-notebooklm-capability.mjs",
     "submission:test": "node --test scripts/test-submission-coordinator.mjs",
     "submission:m2:test": "node --test scripts/test-submission-m2.mjs",
     "submission:m3:test": "node --test scripts/test-submission-m3.mjs",
@@ -71,7 +71,9 @@
     "event-intelligence:history:replay": "node scripts/event-intelligence-history-replay.mjs",
     "event-intelligence:quality:report": "node scripts/event-intelligence-quality-report.mjs",
     "event-intelligence:quality:test": "node --test integrations/event-intelligence-quality.test.mjs",
-    "event-intelligence:history:test": "node --test integrations/event-intelligence-replay.test.mjs integrations/event-intelligence-model.test.mjs"
+    "event-intelligence:history:test": "node --test integrations/event-intelligence-replay.test.mjs integrations/event-intelligence-model.test.mjs",
+    "mcp:notebooklm:test": "node --test scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-mcp-proxy.mjs",
+    "mcp:notebooklm:capability:test": "node --test scripts/test-notebooklm-capability.mjs scripts/test-notebooklm-mcp-proxy.mjs"
   },
   "devDependencies": {
     "@openrouter/agent": "^1.0.1",

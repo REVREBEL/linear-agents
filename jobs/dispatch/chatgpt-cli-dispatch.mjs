@@ -6,10 +6,13 @@
 export function dispatchChatgptCliAgent({
   job, workspace, jobKey, credential,
   enqueueChatgptHandoff, startChatgptOpenCode, jobStore,
+  notebookLmCapabilityToken = null,
   logger = console,
 }) {
   void enqueueChatgptHandoff(() =>
-    startChatgptOpenCode(job, workspace, jobKey, credential)
+    notebookLmCapabilityToken
+      ? startChatgptOpenCode(job, workspace, jobKey, credential, notebookLmCapabilityToken)
+      : startChatgptOpenCode(job, workspace, jobKey, credential)
   ).catch(async error => {
     logger.error("ChatGPT CLI execution failed:", error.message);
     await jobStore.transition(jobKey, "failed", { error: String(error) })

@@ -10,16 +10,29 @@ test("OpenCode uses existing ChatGPT OAuth identity with no browser or bridge se
     workspace: "/home/bridge/rebel/linear-agents",
     prompt: "Review this repository",
     sessionId: "ses_abcdef1234",
-    env: { BRIDGE_SHARED_SECRET: "secret", LINEAR_API_KEY: "personal", CHATGPT_LINEAR_API_KEY: "app", PATH: "/usr/bin" },
+    notebookLmCapabilityToken: "nbm1.test-session-capability",
+    notebookLmConfigPath: "/opt/state/agents/chatgpt-cli/notebooklm-session.json",
+    env: { BRIDGE_SHARED_SECRET: "secret", LINEAR_API_KEY: "personal", CHATGPT_LINEAR_API_KEY: "app", NOTEBOOKLM_MCP_TOKEN: "stale-token", PATH: "/usr/bin" },
   });
   assert.equal(launch.command, "/home/opencode/.opencode/bin/opencode");
-  assert.deepEqual(launch.args, ["run", "--format", "json", "--model", "openai/gpt-6",
+  assert.deepEqual(launch.args, ["--standalone", "run", "--format", "json", "--model", "openai/gpt-6",
     "--session", "ses_abcdef1234", "Review this repository"]);
   assert.equal(launch.options.cwd, "/home/bridge/rebel/linear-agents");
   assert.equal(launch.options.env.BRIDGE_SHARED_SECRET, undefined);
   assert.equal(launch.options.env.LINEAR_API_KEY, undefined);
   assert.equal(launch.options.env.CHATGPT_LINEAR_API_KEY, undefined);
+  assert.equal(launch.options.env.NOTEBOOKLM_MCP_TOKEN, "nbm1.test-session-capability");
+  assert.equal(launch.options.env.OPENCODE_CONFIG,
+    "/opt/state/agents/chatgpt-cli/notebooklm-session.json");
   assert.equal(launch.options.env.PATH, "/usr/bin");
+});
+test("OpenCode never inherits a stale NotebookLM capability when no active session token is supplied", () => {
+  const launch = buildOpenCodeLaunch({
+    workspace: "/tmp/repo", prompt: "Check tests",
+    env: { NOTEBOOKLM_MCP_TOKEN: "stale-token" },
+  });
+  assert.equal(launch.options.env.NOTEBOOKLM_MCP_TOKEN, undefined);
+  assert.equal(launch.args.includes("--standalone"), false);
 });
 test("Linux OpenCode must inherit the bridge service account instead of sudo switching", () => {
   const launch = process.platform === "linux" ? null : buildOpenCodeLaunch({

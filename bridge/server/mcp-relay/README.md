@@ -1,17 +1,70 @@
-# Local-only MCP relay foundation (ABR-94)
+# NotebookLM MCP relay
 
-`index.mjs` independently implements a **test-only** local Streamable-HTTP-like JSON-RPC subset plus an outbound WebSocket paired-agent channel. It binds solely to 127.0.0.1 with an ephemeral port and accepts only explicit 127.0.0.1 Host/Origin identities; no production server, OAuth, Cloudflare listener, profile deployment, or agent execution is activated.
+The relay exposes the existing notebooklm-py Streamable HTTP service through a
+separate authenticated loopback listener.
 
-`createLocalMcpRelay({ clientToken, agentToken, deviceId, profile })` accepts separate >=32-character test secrets and a fixed approved device identity. Only `list_devices` and bounded `read_file` are executable. All other tool names, device IDs, websocket credentials, origin/header spoofing and public capability-link paths are denied; profile names cannot elevate authority. HTTP body and pending-request lifetimes are limited; serialized host replies have a separate wire-byte cap and protocol errors close only the paired connection, never the listener. The protocol fixture is pinned to 2025-06-18 and **does not claim conformance to current external MCP clients**; full protocol/Auth/HTTP deployment belongs to ABR-95. The paired read-only host uses a Linux-only race-resistant dirfd file opener; macOS/Windows safe filesystem access must be independently implemented in ABR-96/97.
+- Upstream: http://127.0.0.1:9420/mcp
+- Relay: http://127.0.0.1:9430/mcp/notebooklm
+- Health: http://127.0.0.1:9430/health
+- Listener bind is hard-coded to 127.0.0.1; the server refuses other bind
+  addresses.
+- No Cloudflare route or public ingress is configured.
 
-Consult [ABR-94 source audit](../../../docs/audits/mcp/README.md), the machine-readable [tool matrix](../../../docs/audits/mcp/tool-parity.json) and `scripts/test-mcp-foundation.mjs` before extending. **Never import the test listener from `agent-bridge-runtime.mjs` or run it as a system service.** ABR-95 owns remote ingress; ABR-99 owns authenticated Linear integration.
+## Runtime identities and data boundary
 
-## OAuth resource-server boundary and dual-era request validation (ABR-95)
+agent-bridge issues and revokes capabilities. It writes only capability
+records to /opt/state/notebooklm-capabilities. The directory is owned by
+agent-bridge:notebooklm-capability, mode 2750; records are mode 0640.
+The dedicated notebooklm-relay service identity is a member of
+notebooklm-capability and receives read-only access to that directory.
+It does not receive access to the private job ledger, Bridge secrets, Google
+cookies, or the notebooklm-mcp service environment.
 
-The optional `createLocalMcpRelay({ oauthResource })` path accepts a trusted, operator-configured `createResourceAuthorizer` from [oauth-resource.mjs](oauth-resource.mjs), which checks signed access tokens, exact issuer and resource audience (RFC 7519 single-audience JWT string or singleton array only), explicit registered client ID/user/device/tool grants, scopes, expiry, and revocation on every authenticated call. [protocol-compat.mjs](protocol-compat.mjs) recognizes modern MCP 2026-07-28 stateless `server/discover` and legacy 2025-11-25/2025-06-18 `initialize`, checking mirrored request headers and returning the spec-assigned `HeaderMismatch` / `UnsupportedProtocolVersion` errors. Only read-only ABR-94 tools are offered. A test-only PKCE issuer in `scripts/fixtures/` never enters the runtime.
+The Bridge systemd drop-in adds only the capability directory to its existing
+writable paths. The relay has a separate hardened systemd unit, no writable
+paths, no Linux capabilities, and IP address filtering limited to localhost.
+The relay reads the deployed agents/registry.json to enforce each agent's
+current notebooklm tool allowlist.
 
-The [ABR-95 security, Cloudflare, compatibility, and rollback plan](../../../docs/audits/mcp/OAUTH_EDGE.md) details configuration boundaries, the deliberately **local-only** status and remaining SDK/transport/client integration requirements; no process is automatically installed, exposed or started.
+notebooklm-capability-store.mjs stores one SHA-256 token digest and its
+immutable job/session/tenant/issue/agent/worker binding per capability. The
+raw bearer is never written to disk. The relay's authenticator reads only this
+narrow capability store. Job identity fields become immutable once a
+capability has been issued. The Bridge revokes the store record before it
+persists a terminal or interrupted job transition.
 
-## ABR-98 — OAuth-only core/focused/full profile gateway
+## Agent transports
 
-`tool-profiles.mjs` reconciles the 50-name [pinned inventory](../../../docs/audits/mcp/tool-parity.json) while advertising only **implemented, registered and granted** handlers. `core`, `focused`, `full` affect discovery only, not permission. The optional `toolProfileBinding` for `createLocalMcpRelay` requires the existing OAuth resource verifier and a separately injected trusted session-handle resolver; an exact-name call still needs OAuth tool scope and private session capabilities. The default ABR-94/95 two-tool relay and legacy shared bearer never expose expanded tools. Dangerous plugin/transfer and admin tools remain denied absent separately reviewed handlers/grants. A signed JWT is verified once per HTTP request; each advertised or invoked tool is independently checked using an opaque verifier-created proof tied to private scope/device grants, expiry and revocation. Forged proofs and mutation of public Set fields cannot elevate access; [ABR-98 runbook and measured schema benchmark](../../../docs/audits/mcp/PROFILES.md).
+The ChatGPT CLI/OpenCode v2 launcher supplies a per-process OpenCode override
+only when a job-scoped capability is present and adds `--standalone` so the
+private OpenCode server inherits that job's environment instead of reusing the
+shared background service. OpenCode uses its local stdio transport with
+`{env:NOTEBOOKLM_MCP_TOKEN}` substitution. Gemini CLI uses its
+agent-only `~/.gemini/settings.json` MCP entry and expands the bearer from its
+`env` block. Antigravity uses its global `~/.gemini/config/mcp_config.json`
+stdio entry and inherits the capability from the job process. All three use
+the same stdio adapter, which forwards MCP messages to the loopback relay and
+never writes the bearer to stdout or process arguments.
+
+The approved tools are notebook_list, notebook_describe, source_list,
+source_read, source_search, chat_ask, chat_start, chat_status, and chat_cancel.
+Discovery is filtered and every tool call is checked again. NotebookLM answer
+content, citations and conversation IDs pass through unchanged.
+
+## Installation and activation
+
+Run scripts/linux/install-notebooklm-relay.sh as root to create the dedicated
+identity/group, capability directory, relay runtime, systemd unit and Bridge
+write-path drop-in. The installer starts the relay but does not enable
+capability issuance or restart the Bridge.
+
+BRIDGE_NOTEBOOKLM_MCP_ENABLED remains false by default. After this branch is
+merged and deployed, restart agent-bridge.service so it loads the capability
+store integration and supplementary group. Then enable the feature flag in the
+canonical Bridge environment and restart it. Until that activation, the relay
+health endpoint is available but all MCP requests require a valid capability.
+
+Tests:
+- scripts/test-notebooklm-capability.mjs
+- scripts/test-notebooklm-mcp-proxy.mjs
+- scripts/test-notebooklm-relay.mjs
