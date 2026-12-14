@@ -2,8 +2,11 @@
 """Drop privileges and expose only approved service credentials."""
 import ctypes
 import fcntl
+import grp
 import os
 import pwd
+import socket
+import stat
 import sys
 
 SECRETS = {
@@ -51,6 +54,33 @@ def create_inherited_secret_fd(secret):
         raise
 
 
+def create_live_admission_socket(directory, group):
+    """Bind as root before dropping privileges; agents cannot replace it."""
+    info = os.lstat(directory)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise RuntimeError('UNTRUSTED_NOTEBOOKLM_ADMISSION_DIRECTORY')
+    path = os.path.join(directory, 'validate.sock')
+    try:
+        old = os.lstat(path)
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISSOCK(old.st_mode) or old.st_uid != 0:
+            raise RuntimeError('UNTRUSTED_NOTEBOOKLM_ADMISSION_SOCKET')
+        os.unlink(path)
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        listener.bind(path)
+        os.chown(path, 0, group, follow_symlinks=False)
+        os.chmod(path, 0o660)
+        listener.listen(128)
+        listener.set_inheritable(True)
+        return listener.detach()
+    except Exception:
+        listener.close()
+        raise
+
+
 def main():
     if os.geteuid() != 0 or len(sys.argv) < 4 or sys.argv[1] not in SECRETS or sys.argv[2] != '--':
         print('usage: op-env -- op-service-exec SERVICE -- COMMAND [ARGS]', file=sys.stderr)
@@ -70,12 +100,25 @@ def main():
     }
     env.update((key, os.environ[key]) for key in wanted)
     inherited_fd = None
+    admission_fd = None
     if service == 'agent-bridge':
         secret = os.environ.get('NOTEBOOKLM_AUTHORITY_SECRET')
         if secret:
             inherited_fd = create_inherited_secret_fd(secret)
             env['NOTEBOOKLM_AUTHORITY_FD'] = str(inherited_fd)
             env['NOTEBOOKLM_AUTHORITY_SOCKET'] = '/run/notebooklm-authority/authority.sock'
+        if os.environ.get('BRIDGE_NOTEBOOKLM_MCP_ENABLED') == 'true':
+            if not secret or len(secret.encode('utf-8')) < 32:
+                raise RuntimeError('NOTEBOOKLM_AUTHORITY_SECRET_REQUIRED')
+            admission_fd = create_live_admission_socket(
+                '/run/notebooklm-live-admission',
+                grp.getgrnam('notebooklm-capability').gr_gid,
+            )
+            env['NOTEBOOKLM_LIVE_ADMISSION_FD'] = str(admission_fd)
+            env['BRIDGE_NOTEBOOKLM_MCP_ENABLED'] = 'true'
+            ttl = os.environ.get('BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS')
+            if ttl:
+                env['BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS'] = ttl
     if service == 'agent-bridge' and os.environ.get('NOTIFY_SOCKET'):
         env['NOTIFY_SOCKET'] = os.environ['NOTIFY_SOCKET']
     os.initgroups(user.pw_name, user.pw_gid)
@@ -89,6 +132,8 @@ def main():
     finally:
         if inherited_fd is not None:
             os.close(inherited_fd)
+        if admission_fd is not None:
+            os.close(admission_fd)
 
 
 if __name__ == '__main__':

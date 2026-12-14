@@ -1,8 +1,8 @@
 [Unit]
 Description=NotebookLM Session-Scoped MCP Relay
 Wants=network-online.target
-Requires=notebooklm-mcp.service notebooklm-relay.socket
-After=network-online.target notebooklm-mcp.service
+Requires=notebooklm-mcp.service notebooklm-relay.socket notebooklm-upstream-guard.service
+After=network-online.target notebooklm-mcp.service notebooklm-upstream-guard.service
 
 [Service]
 Type=simple

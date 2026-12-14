@@ -17,6 +17,10 @@
 
 See [AGENTS.md](AGENTS.md) for the current architecture, local file paths, safety invariants and agent development checklist. Historical review notes under `docs/` may describe older implementations.
 
+## NotebookLM agent access (ABR-132)
+
+Approved local Bridge agent jobs receive a short-lived, job-scoped capability through the protected host-local NotebookLM relay. The relay uses a systemd-owned Unix socket, not the public Worker or Bridge job endpoint. A separate authority owns capability records, and tenant notebook and conversation scope is checked on every call. The feature is default-off; see the [relay contract](bridge/server/mcp-relay/README.md) and [Linux deployment instructions](scripts/linux/README.md) before activation.
+
 ## Platform installer validation
 
 Run `npm run platform:scripts:test` to validate the Linux/macOS platform scripts and the shared Volta preflight used by both Linux systemd installers. The shared preflight fails closed unless `/opt/tools/volta` contains executable Volta and Node shims and the `bridge` service account can execute an installed Node runtime. The installers retain print-only behavior without requiring a host runtime; installation and replacement validate the shared runtime before writing unit files.

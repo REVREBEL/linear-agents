@@ -35,10 +35,11 @@ environment.
 
 The relay reads the deployed `agents/registry.json` to enforce each agent's
 current NotebookLM tool allowlist. Capability records include the Bridge-issued
-active job state. Job-store terminal transitions revoke the record through the
-authority service before persisting the terminal state; startup reconciliation
-revokes interrupted jobs. The relay rejects revoked, expired or non-active
-records on every request.
+active job state. Terminal job state is persisted durably even when authority revocation fails;
+startup reconciliation revokes interrupted jobs. The relay checks a live
+job-admission socket created by the root wrapper before dropping privileges.
+The root-owned parent and socket cannot be replaced by an agent process.
+Revoked, expired, non-active or revocation-pending records are denied.
 
 The authority HMAC key is supplied as `NOTEBOOKLM_AUTHORITY_SECRET` by the
 canonical 1Password Environment. It must contain at least 32 bytes. The Bridge
@@ -77,14 +78,16 @@ All notebook references must be exact IDs. Because notebooklm-py implicitly
 reuses the most recent conversation, chat operations require an explicit
 approved conversation ID. Detached chat start and task-ID polling/cancellation
 remain denied until a safe ownership and new-conversation mechanism exists.
-The direct upstream listener is not yet isolated from agent processes; full
-agent execution isolation remains a prerequisite for production activation.
+The dedicated nftables guard restricts direct upstream port 9420 to the
+relay UID and root; agents must use the authorized Unix-socket relay. The
+installer installs a service dependency before activating the relay. Host
+firewall administration must preserve this dedicated table.
 
 ## Installation and activation
 
 Run scripts/linux/install-notebooklm-relay.sh as root to create the separate
 authority and relay identities, authority-owned capability directory, private
-Unix socket runtime, service units and agent-only MCP configuration. The
+Unix socket runtime, upstream firewall guard, service units and agent-only MCP configuration. The
 installer stops the Bridge, authority and relay before changing supplementary
 groups and store ownership. It rejects hard-linked records and special files
 rather than changing their ownership, then leaves the Bridge stopped. The

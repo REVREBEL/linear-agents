@@ -353,7 +353,11 @@ const verifiedMemory=process.env.BRIDGE_VERIFIED_MEMORY_ENABLED==="true"
 
 const recovered = await jobStore.reconcile();
 if (notebookLmEnabled) {
-  await startNotebookLmLiveAdmission({jobStore, socketPath: "/run/notebooklm-live-admission/validate.sock"});
+  const admissionFd = Number(process.env.NOTEBOOKLM_LIVE_ADMISSION_FD);
+  delete process.env.NOTEBOOKLM_LIVE_ADMISSION_FD;
+  if (!Number.isSafeInteger(admissionFd) || admissionFd < 3)
+    throw Error("NOTEBOOKLM_PROTECTED_ADMISSION_FD_REQUIRED");
+  await startNotebookLmLiveAdmission({jobStore, fd: admissionFd});
   notebookLmCapabilityAuthority.startRenewalScheduler();
 }
 if (recovered) console.warn(`Marked ${recovered} unfinished jobs interrupted; manual reconciliation required.`);

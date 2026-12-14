@@ -19,22 +19,20 @@ The stable systemd/LaunchAgent path `linear-agent-bridge/agent-bridge.mjs` is a 
 
 ## ABR-132 — authenticated NotebookLM agent relay
 
-The production NotebookLM relay is a separate hardened systemd service at
-`127.0.0.1:9430`; it is not the ABR-94 test listener and is not mounted on the
-Bridge `/jobs` listener. It proxies the existing local notebooklm-py MCP
-service at `127.0.0.1:9420/mcp`. The relay accepts only short-lived
-job-scoped capabilities, revalidates the capability record and current
-Registry v2 allowlist on every request, filters tool discovery, and binds MCP
-sessions to the originating agent/job/session/tenant/worker. The Bridge owns
-capability issuance and revocation through the canonical job ledger.
+The production NotebookLM relay is a separate socket-activated systemd service
+at `/run/notebooklm-relay/mcp.sock`; it is not mounted on the Bridge
+`/jobs` listener. The local notebooklm-py upstream remains at
+`127.0.0.1:9420/mcp`, restricted by a dedicated host firewall table to the relay
+identity and root. A separate authority owns capability records and validates
+signed issuance; the relay checks current Registry v2 grants, active job
+admission and tenant notebook scope on every call. Sessions remain bound to
+their originating agent/job/session/tenant/worker.
 
-Only `antigravity`, `chatgpt-cli`, and `gemini` receive the nine reviewed
-NotebookLM tools. `BRIDGE_NOTEBOOKLM_MCP_ENABLED` is default-off; deployment
-and a service restart are required before the Bridge can issue capabilities.
-The relay's loopback listener can be installed independently, but an installed
-listener does not activate any agent grant. No Cloudflare route or public
-NotebookLM endpoint is created. See the [relay README](mcp-relay/README.md)
-and the `scripts/linux/install-notebooklm-relay.sh` installer.
+Only approved local Antigravity, ChatGPT CLI and Gemini jobs can receive
+capabilities. Gemini Warp remains unaffected. The flag
+`BRIDGE_NOTEBOOKLM_MCP_ENABLED` defaults off. Source merge alone does not
+deploy or activate the relay. See [the relay contract](mcp-relay/README.md)
+and `scripts/linux/install-notebooklm-relay.sh`.
 
 ## ABR-17 M4 — Managed submission selection
 

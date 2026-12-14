@@ -124,6 +124,30 @@ class ServiceCredentialHandoffTests(unittest.TestCase):
             self.assertEqual(record.read_text(), '{"owner":"authority"}\n')
             self.assertFalse((store / 'new.json').exists())
 
+    @unittest.skipUnless(os.geteuid() == 0 and shutil.which('setpriv'),
+                         'requires root and setpriv')
+    def test_root_owned_live_admission_socket_cannot_be_replaced_by_agent(self):
+        agent = pwd.getpwnam('nobody')
+        with tempfile.TemporaryDirectory(prefix='abr132-admission-') as root:
+            os.chmod(root, 0o755)
+            fd = EXEC.create_live_admission_socket(root, agent.pw_gid)
+            try:
+                socket_path = Path(root) / 'validate.sock'
+                self.assertEqual(socket_path.stat().st_uid, 0)
+                code = ('import os,sys\n'
+                        'try: os.unlink(sys.argv[1]); sys.exit(1)\n'
+                        'except PermissionError: sys.exit(0)\n')
+                result = subprocess.run([
+                    'setpriv', '--reuid=' + str(agent.pw_uid),
+                    '--regid=' + str(agent.pw_gid), '--clear-groups',
+                    '--inh-caps=-all', '--bounding-set=-all', '--',
+                    sys.executable, '-c', code, str(socket_path),
+                ], check=False)
+                self.assertEqual(result.returncode, 0)
+                self.assertTrue(socket_path.is_socket())
+            finally:
+                os.close(fd)
+
     def test_agent_subprocess_does_not_inherit_authority_secret_fd(self):
         fd = EXEC.create_inherited_secret_fd('unit-test-secret')
         try:

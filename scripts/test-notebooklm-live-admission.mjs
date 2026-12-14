@@ -21,11 +21,11 @@ test('live socket rejects stale capability after durable completion during autho
   const socketPath=path.join(root,'validate.sock');
   const server=await startNotebookLmLiveAdmission({jobStore,socketPath});
   t.after(()=>{if(server.listening)server.close();});
-  const auth=createNotebookLmCapabilityAuthenticator({capabilityStore,registry,verifyLiveJob:p=>checkNotebookLmLiveAdmission(p,{socketPath})});
+  const auth=createNotebookLmCapabilityAuthenticator({capabilityStore,registry,verifyLiveJob:p=>checkNotebookLmLiveAdmission(p,{socketPath,expectedOwnerUid:process.getuid()})});
   const principal=await auth.authenticate(issued.token);
   assert.ok(principal);
   for(const field of ['tenantId','agentSessionId','agentId','issueId','workerName','capabilityId','jobKey'])
-    assert.equal(await checkNotebookLmLiveAdmission({...principal,[field]:'foreign'},{socketPath}),false,field);
+    assert.equal(await checkNotebookLmLiveAdmission({...principal,[field]:'foreign'},{socketPath,expectedOwnerUid:process.getuid()}),false,field);
   await jobStore.setNotebookLmCapabilityRevoker(async()=>{throw Error('authority offline');});
   await jobStore.transition(key,'completed');
   assert.equal((await jobStore.get(key)).state,'completed');
@@ -33,5 +33,5 @@ test('live socket rejects stale capability after durable completion during autho
   assert.equal((await capabilityStore.get(issued.capabilityId)).revokedAt,null);
   assert.equal(await auth.authenticate(issued.token),null);
   await new Promise(resolve=>server.close(resolve));
-  assert.equal(await checkNotebookLmLiveAdmission(principal,{socketPath}),false);
+  assert.equal(await checkNotebookLmLiveAdmission(principal,{socketPath,expectedOwnerUid:process.getuid()}),false);
 });

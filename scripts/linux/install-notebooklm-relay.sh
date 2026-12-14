@@ -28,6 +28,7 @@ systemctl is-active --quiet notebooklm-mcp.service || {
   echo "NotebookLM upstream service is not active." >&2
   exit 1
 }
+command -v nft >/dev/null || { echo "nftables is required for NotebookLM upstream isolation." >&2; exit 1; }
 command -v setfacl >/dev/null || {
   echo "setfacl is required to clear stale capability-store ACLs." >&2
   exit 1
@@ -68,6 +69,37 @@ else
     -s /usr/sbin/nologin notebooklm-authority
 fi
 gpasswd -M notebooklm-authority,notebooklm-relay notebooklm-capability
+
+# Permit only the trusted relay and root operator to reach the ABR-131
+# upstream. Use a dedicated nftables table, never flush shared host rules.
+relay_uid="$(id -u notebooklm-relay)"
+install -d -o root -g root -m 0755 /etc/agent-bridge
+guard_rules="$(mktemp /etc/agent-bridge/.notebooklm-guard.XXXXXX)"
+trap 'rm -f -- "$guard_rules"' EXIT
+cat > "$guard_rules" <<GUARD_EOF
+destroy table inet notebooklm_upstream_guard
+table inet notebooklm_upstream_guard {
+  chain output {
+    type filter hook output priority filter; policy accept;
+    ip daddr 127.0.0.1 tcp dport 9420 meta skuid != { 0, $relay_uid } reject with tcp reset
+  }
+}
+GUARD_EOF
+nft --check --file "$guard_rules"
+install -o root -g root -m 0600 "$guard_rules" /etc/agent-bridge/notebooklm-upstream-guard.nft
+install -o root -g root -m 0644 "$ROOT/scripts/linux/systemd/notebooklm-upstream-guard.service" /etc/systemd/system/notebooklm-upstream-guard.service
+install -d -o root -g root -m 0755 /etc/systemd/system/notebooklm-mcp.service.d
+cat > /etc/systemd/system/notebooklm-mcp.service.d/upstream-guard.conf <<'GUARD_UNIT'
+[Unit]
+Requires=notebooklm-upstream-guard.service
+After=notebooklm-upstream-guard.service
+GUARD_UNIT
+chown root:root /etc/systemd/system/notebooklm-mcp.service.d/upstream-guard.conf
+chmod 0644 /etc/systemd/system/notebooklm-mcp.service.d/upstream-guard.conf
+systemctl daemon-reload
+systemctl enable notebooklm-upstream-guard.service
+systemctl restart notebooklm-upstream-guard.service
+nft list table inet notebooklm_upstream_guard >/dev/null
 
 for directory in "$STORE" "$RUNTIME" "$AUTHORITY_RUNTIME"; do
   [[ ! -L "$directory" ]] || { echo "Refusing symlinked runtime directory: $directory" >&2; exit 1; }
@@ -118,7 +150,7 @@ Wants=notebooklm-authority.service
 After=notebooklm-authority.service
 
 [Service]
-ExecStartPre=/usr/bin/install -d -o agent-bridge -g notebooklm-capability -m 2750 /run/notebooklm-live-admission
+ExecStartPre=/usr/bin/install -d -o root -g notebooklm-capability -m 0750 /run/notebooklm-live-admission
 ReadWritePaths=
 ReadWritePaths=/opt/state/services/agent-bridge /var/lib/agent-bridge/worktrees /run/notebooklm-live-admission
 DROPIN_EOF

@@ -31,11 +31,11 @@ Mock Agent does not execute a local coding process and does not use repository t
 For approved local Bridge agents (antigravity, chatgpt-cli, gemini), local
 preparation persists the authenticated Linear organization and agent-session
 IDs in the canonical job ledger. When BRIDGE_NOTEBOOKLM_MCP_ENABLED=true, the
-Bridge issues one opaque NotebookLM capability after the job enters launching.
-Only its SHA-256 digest and immutable job/session/tenant/worker binding are
-stored in the ledger; the bearer is passed only to that agent process as
-NOTEBOOKLM_MCP_TOKEN. Job-state transitions out of launching/running and
-startup reconciliation revoke the capability. The relay re-reads the
-canonical ledger on every request, so a copied token cannot be rebound to a
-different session, tenant, agent, worker, or job. See the MCP relay owner
-README at ../bridge/server/mcp-relay/README.md.
+Bridge issues a job-bound capability at launch through the separate authority.
+Only its digest and immutable binding are stored in the ledger; the bearer is
+passed only to the approved launch process as NOTEBOOKLM_MCP_TOKEN. Gemini
+Warp is not given a local capability. Active jobs can renew their capability
+within the hard lifetime limit. Terminal state is durable even if revocation
+fails; the root-created live-admission socket rejects terminal, stale or
+revocation-pending records. Startup reconciliation revokes interrupted jobs.
+See the [relay owner README](../bridge/server/mcp-relay/README.md).

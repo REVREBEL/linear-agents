@@ -375,6 +375,17 @@ export function createNotebookLmMcpProxy({
       }
     }
 
+    // Scope lookup and request validation can await I/O. Revalidate again
+    // at the forwarding boundary, including the current tool grant.
+    if (typeof revalidate === 'function') {
+      const current = await revalidate().catch(() => null);
+      if (!current || !sessionFor(sessionId, current))
+        return json(response, 401, { error: 'NOTEBOOKLM_CAPABILITY_REVOKED' });
+      if (method === 'POST' && body.method === 'tools/call' &&
+          !isAllowedTool(current, body.params?.name))
+        return json(response, 403, { error: 'TOOL_NOT_AUTHORIZED' });
+      principal = current;
+    }
     let upstreamCall;
     try {
       upstreamCall = await upstreamRequest(request, response, body, sessionId);
