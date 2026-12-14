@@ -21,6 +21,8 @@ Installed application code and service-specific configs.
 ## Structure and dependencies
 This host root is `/opt/services`. Its reviewed metadata is declared as `host.services` in `.agents/context.yaml`; this README is documentation only.
 
+- `notebooklm-mcp/` — isolated `notebooklm-py` 0.8.7 environment and `notebooklm-mcp.service`; Streamable HTTP binds only to `127.0.0.1:9420/mcp` under the dedicated `notebooklm-mcp` service identity. It is not exposed through Cloudflare or the Linear `/jobs` listener.
+
 ## Runtime contract
 Permissions and execution authority are defined by the service and operator policies, not by this README. Do not infer that a command, service, or integration is enabled merely because its directory exists.
 

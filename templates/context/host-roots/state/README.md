@@ -21,6 +21,8 @@ Persistent service and runtime state outside immutable code.
 ## Structure and dependencies
 This host root is `/opt/state`. Its reviewed metadata is declared as `host.state` in `.agents/context.yaml`; this README is documentation only.
 
+- `services/notebooklm-mcp/` — persistent NotebookLM profile and authentication state under `.notebooklm/profiles/default/`, owned by the dedicated `notebooklm-mcp` service identity.
+
 ## Runtime contract
 Permissions and execution authority are defined by the service and operator policies, not by this README. Do not infer that a command, service, or integration is enabled merely because its directory exists.
 
