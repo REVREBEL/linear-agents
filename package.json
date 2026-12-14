@@ -39,7 +39,7 @@
     "mcp:executor:test": "node --test scripts/test-mcp-executor.mjs",
     "mcp:devices:test": "node --test scripts/test-mcp-device-routing.mjs",
     "mcp:profiles:test": "node --test scripts/test-mcp-profiles.mjs scripts/test-mcp-structure.mjs scripts/test-mcp-documents.mjs",
-    "mcp:bridge:test": "node --test scripts/test-mcp-bridge-integration.mjs scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-mcp-proxy.mjs scripts/test-notebooklm-capability.mjs",
+    "mcp:bridge:test": "node --test linear-agent-bridge/job-store.test.mjs scripts/test-mcp-bridge-integration.mjs scripts/test-notebooklm-authority-ipc.mjs scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-scope.mjs scripts/test-notebooklm-mcp-proxy.mjs scripts/test-notebooklm-capability.mjs scripts/test-notebooklm-live-admission.mjs scripts/test-notebooklm-queue.mjs && python3 -m unittest scripts/test-notebooklm-installer.py scripts/test-notebooklm-service-exec.py",
     "submission:test": "node --test scripts/test-submission-coordinator.mjs",
     "submission:m2:test": "node --test scripts/test-submission-m2.mjs",
     "submission:m3:test": "node --test scripts/test-submission-m3.mjs",
@@ -72,8 +72,8 @@
     "event-intelligence:quality:report": "node scripts/event-intelligence-quality-report.mjs",
     "event-intelligence:quality:test": "node --test integrations/event-intelligence-quality.test.mjs",
     "event-intelligence:history:test": "node --test integrations/event-intelligence-replay.test.mjs integrations/event-intelligence-model.test.mjs",
-    "mcp:notebooklm:test": "node --test scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-mcp-proxy.mjs",
-    "mcp:notebooklm:capability:test": "node --test scripts/test-notebooklm-capability.mjs scripts/test-notebooklm-mcp-proxy.mjs"
+    "mcp:notebooklm:test": "node --test linear-agent-bridge/job-store.test.mjs scripts/test-notebooklm-authority-ipc.mjs scripts/test-notebooklm-relay.mjs scripts/test-notebooklm-scope.mjs scripts/test-notebooklm-mcp-proxy.mjs && python3 -m unittest scripts/test-notebooklm-installer.py scripts/test-notebooklm-service-exec.py",
+    "mcp:notebooklm:capability:test": "node --test scripts/test-notebooklm-authority-ipc.mjs scripts/test-notebooklm-capability.mjs scripts/test-notebooklm-scope.mjs scripts/test-notebooklm-mcp-proxy.mjs && python3 -m unittest scripts/test-notebooklm-installer.py scripts/test-notebooklm-service-exec.py"
   },
   "devDependencies": {
     "@openrouter/agent": "^1.0.1",

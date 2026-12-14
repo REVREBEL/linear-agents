@@ -12,6 +12,8 @@ import { createNotebookLmCapabilityAuthenticator } from '../bridge/server/mcp-re
 import { createNotebookLmMcpProxy } from '../bridge/server/mcp-relay/notebooklm-proxy.mjs';
 import { createNotebookLmMcpRoute } from '../bridge/server/mcp-relay/notebooklm-route.mjs';
 
+const notebook = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const conversation = 'conversation-relay-test';
 const agentSessionId = '11111111-1111-4111-8111-111111111111';
 const organizationId = '22222222-2222-4222-8222-222222222222';
 const issueId = '33333333-3333-4333-8333-333333333333';
@@ -52,7 +54,11 @@ test('capability store is a narrow, read-only relay boundary', async t => {
 });
 
 test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes its session', async t => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'notebooklm-relay-e2e-'));
+  if (process.getuid() !== 0) return t.skip('protected Unix socket fixture requires root');
+  const passwd = await fs.readFile('/etc/passwd', 'utf8');
+  const relay = passwd.split('\n').find(line => line.startsWith('notebooklm-relay:'));
+  if (!relay) return t.skip('dedicated relay identity unavailable');
+  const root = await fs.mkdtemp('/run/notebooklm-relay-test-');
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const capabilityStore = createNotebookLmCapabilityStore({
     root: path.join(root, 'capabilities'),
@@ -65,8 +71,8 @@ test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes 
     tokenHash: createHash('sha256').update(token).digest('hex'),
     jobKey: 'gemini:relay-test', agent: 'gemini',
     workerName: 'linear-gemini-agent', agentSessionId,
-    organizationId, issueId, issuedAt: Date.now(),
-    expiresAt: Date.now() + 60 * 60_000, revokedAt: null,
+    organizationId, issueId, jobState: 'running', issuedAt: Date.now(),
+    authorityIssuedAt: Date.now(), expiresAt: Date.now() + 60 * 60_000, revokedAt: null,
   });
   const authenticator = createNotebookLmCapabilityAuthenticator({
     capabilityStore: createNotebookLmCapabilityStore({
@@ -123,17 +129,21 @@ test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes 
 
   const proxy = createNotebookLmMcpProxy({
     upstreamUrl: 'http://127.0.0.1:' + upstream.address().port + '/mcp',
+    loadScope: async () => new Map([[notebook, new Set([conversation])]]),
   });
   const route = createNotebookLmMcpRoute({
     capabilityAuthority: authenticator, proxy,
   });
   const server = http.createServer(async (request, response) => {
-    const url = new URL(request.url, 'http://' + request.headers.host);
+    const url = new URL(request.url, 'http://localhost');
     if (!await route(request, response, { url })) {
       response.writeHead(404); response.end();
     }
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const socketPath = path.join(root, 'mcp.sock');
+  await new Promise(resolve => server.listen(socketPath, resolve));
+  await fs.chown(socketPath, Number(relay.split(':')[2]), Number(relay.split(':')[3]));
+  await fs.chmod(socketPath, 0o660);
   t.after(() => new Promise(resolve => server.close(resolve)));
 
   const child = spawn(process.execPath, [
@@ -141,7 +151,7 @@ test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes 
   ], {
     env: {
       ...process.env,
-      NOTEBOOKLM_MCP_URL: 'http://127.0.0.1:' + server.address().port + '/mcp/notebooklm',
+      NOTEBOOKLM_MCP_SOCKET: socketPath,
       NOTEBOOKLM_MCP_TOKEN: token,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -172,7 +182,7 @@ test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes 
 
   send({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: {
     name: 'chat_ask',
-    arguments: { notebook_id: 'helpdesk-notebook', question: 'Summarize the project.' },
+    arguments: { notebook, conversation_id: conversation, question: 'Summarize the project.' },
   } });
   const answer = await nextResponse();
   assert.equal(answer.result.structuredContent.answer, 'Answer returned by NotebookLM.');
@@ -188,4 +198,29 @@ test('stdio MCP client initializes, discovers tools, asks NotebookLM and closes 
   });
   assert.equal(exitCode, 0);
   assert.equal(upstreamSessionDeleted, true);
+});
+
+test('stdio client refuses attacker-owned socket and untrusted directory before sending bearer', async t => {
+  if (process.getuid() !== 0) return t.skip('protected socket fixture requires root');
+  const root = await fs.mkdtemp('/run/notebooklm-socket-denial-');
+  t.after(() => fs.rm(root, {recursive:true, force:true}));
+  const untrusted = path.join(root, 'untrusted');
+  await fs.mkdir(untrusted, {mode:0o777}); await fs.chmod(untrusted, 0o777);
+  for (const dir of [root, untrusted]) {
+    const socketPath = path.join(dir, 'fake.sock');
+    let requests = 0;
+    const fake = http.createServer((req,res) => { requests++; res.end('fake'); });
+    await new Promise(resolve => fake.listen(socketPath, resolve));
+    const child = spawn(process.execPath, [path.resolve('bridge/server/mcp-relay/notebooklm-stdio-client.mjs')],
+      {env:{...process.env, NOTEBOOKLM_MCP_SOCKET:socketPath, NOTEBOOKLM_MCP_TOKEN:'fixture-not-a-secret'},
+       stdio:['pipe','pipe','pipe']});
+    let stdout = '';
+    child.stdout.on('data', chunk => stdout += chunk);
+    child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',
+      params:{protocolVersion:'2025-06-18',capabilities:{}}})+'\n');
+    await new Promise(resolve => child.once('close',resolve));
+    assert.equal(JSON.parse(stdout).error.code,-32004);
+    assert.equal(requests,0);
+    await new Promise(resolve => fake.close(resolve));
+  }
 });

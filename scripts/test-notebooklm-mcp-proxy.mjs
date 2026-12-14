@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createNotebookLmMcpProxy } from '../bridge/server/mcp-relay/notebooklm-proxy.mjs';
 
+const notebook = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const conversation = 'conversation-abc';
 const allowed = [
   'notebook_list', 'notebook_describe', 'source_list', 'source_read',
   'source_search', 'chat_ask', 'chat_start', 'chat_status', 'chat_cancel',
@@ -71,6 +73,7 @@ async function fixture(t, { now = () => Date.now() } = {}) {
   t.after(() => new Promise(resolve => upstream.close(resolve)));
   const proxy = createNotebookLmMcpProxy({
     upstreamUrl: 'http://127.0.0.1:' + upstream.address().port + '/mcp', now,
+    loadScope: async tenant => tenant === principal().tenantId ? new Map([[notebook, new Set([conversation])]]) : new Map(),
   });
   const server = http.createServer(async (request, response) => {
     const sessionPrincipal = request.headers['x-test-principal'] === 'other'
@@ -142,7 +145,7 @@ test('proxy filters discovery and preserves NotebookLM answer, citations and con
 
   const answer = await send(f.endpoint, 'POST', {
     id: 4, rpcMethod: 'tools/call',
-    params: { name: 'chat_ask', arguments: { notebook_id: 'n1', question: 'Summarize.' } },
+    params: { name: 'chat_ask', arguments: { notebook, conversation_id: conversation, question: 'Summarize.' } },
     sessionId,
   });
   const result = parseEvent(await answer.text()).result;
@@ -166,7 +169,9 @@ test('proxy binds sessions to the authorized agent identity and expires stale se
     id: 2, rpcMethod: 'tools/list', sessionId, other: true,
   });
   assert.equal(crossAgent.status, 401);
-  clock += 60 * 60_000 + 1;
+  const stillValid = await send(f.endpoint, 'POST', {id: 9, rpcMethod: 'tools/list', sessionId});
+  assert.equal(stillValid.status, 200);
+  clock = Date.now() + 13 * 60 * 60_000;
   const expired = await send(f.endpoint, 'POST', {
     id: 3, rpcMethod: 'tools/list', sessionId,
   });
@@ -200,4 +205,28 @@ test('proxy refuses non-loopback upstreams and non-MCP paths', () => {
   assert.throws(() => createNotebookLmMcpProxy({
     upstreamUrl: 'http://127.0.0.1:9420/other',
   }), /NOTEBOOKLM_UPSTREAM_MUST_BE_LOOPBACK_MCP/);
+});
+
+test('tenant discovery never contacts account-wide list; cross-notebook and unowned chat requests are denied', async t => {
+  const f = await fixture(t);
+  const init = await send(f.endpoint, 'POST', {id: 1, rpcMethod: 'initialize',
+    params: {protocolVersion: '2025-06-18', capabilities: {}}});
+  const sessionId = init.headers.get('mcp-session-id');
+  const invoke = (name, args) => send(f.endpoint, 'POST', {id: 2, rpcMethod: 'tools/call',
+    sessionId, params: {name, arguments: args}});
+  const list = await invoke('notebook_list', {});
+  assert.deepEqual(JSON.parse(await list.text()).result.structuredContent,
+    {notebooks: [{id: notebook}], total: 1, offset: 0, has_more: false});
+  for (const [name, args] of [
+    ['source_list', {notebook: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}],
+    ['notebook_describe', {notebook: 'Agent Bridge'}],
+    ['chat_ask', {notebook, question: 'read latest'}],
+    ['chat_ask', {notebook, conversation_id: 'foreign'}],
+    ['chat_status', {notebook, conversation_id: conversation, task_id: 'foreign-task'}],
+    ['chat_cancel', {notebook}],
+    ['chat_start', {notebook, conversation_id: conversation}],
+  ]) assert.equal((await invoke(name, args)).status, 403, name);
+  assert.equal(f.calls.filter(x => x.body.method === 'tools/call').length, 0);
+  assert.equal((await invoke('source_list', {notebook})).status, 200);
+  assert.equal((await invoke('chat_ask', {notebook, conversation_id: conversation, question: 'follow-up'})).status, 200);
 });

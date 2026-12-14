@@ -294,7 +294,11 @@ test("NotebookLM capability is issued only for approved agents and passed only t
     });
     await coordinateLocalExecution(f.args);
     const detail = f.events.find(event => event[0] === "dispatch")[2];
-    assert.equal(detail.notebookLmCapabilityToken, "nbm1." + agent + ".session-token");
+    if (agent === "gemini") assert.equal(detail.notebookLmCapabilityToken, "nbm1." + agent + ".session-token");
+    else {
+      assert.equal(detail.notebookLmCapabilityToken, null);
+      assert.equal(detail.notebookLmCapabilities, f.args.notebookLmCapabilities);
+    }
   }
   for (const agent of ["mock", "chatgpt", "trae", "gemma"]) {
     const f = harness(agent, {
@@ -318,4 +322,11 @@ test("NotebookLM capability issuance failure fails the job before dispatch", asy
   assert.equal(f.events.some(event => event[0] === "dispatch"), false);
   const failed = f.events.find(event => event[0] === "transition" && event[2] === "failed");
   assert.equal(failed[3].error, "NotebookLM capability could not be bound to the admitted agent session");
+});
+
+
+test("Gemini Warp dispatch does not issue NotebookLM capabilities", async () => {
+  const f = harness("gemini", {geminiLaunchMode: "warp", notebookLmCapabilities: {issue: async () => {throw Error("unexpected issuance");}}});
+  await coordinateLocalExecution(f.args);
+  assert.equal(f.events.find(event => event[0] === "dispatch")[2].notebookLmCapabilityToken, null);
 });

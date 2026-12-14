@@ -28,10 +28,13 @@ export function createNotebookLmMcpRoute({
     if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
       return json(response, 401, { error: 'NOTEBOOKLM_CAPABILITY_REQUIRED' });
     }
-    const principal = await capabilityAuthority.authenticate(authorization.slice(7))
+    const token = authorization.slice(7);
+    const principal = await capabilityAuthority.authenticate(token)
       .catch(() => null);
     if (!principal) return json(response, 401, { error: 'NOTEBOOKLM_CAPABILITY_INVALID' });
-    await proxy.handle(request, response, principal);
+    await proxy.handle(request, response, principal, {
+      revalidate: () => capabilityAuthority.authenticate(token),
+    });
     return true;
   };
 }

@@ -145,7 +145,7 @@ export function createManagedSubmissionRunner({jobStore,ingress,coordinator,
     } catch(error) {
       if(!accepted){
         const row=await jobStore.get(jobKey);
-        if(row?.state==='queued'&&row.agent===agent)
+        if(['queued','launching'].includes(row?.state)&&row.agent===agent)
           await jobStore.transition(jobKey,'failed',{error:'Managed launch rejected before spawn'});
       }
       throw error;

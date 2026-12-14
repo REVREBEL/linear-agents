@@ -133,6 +133,32 @@ test('a capability cannot be rebound to a different session, tenant, issue, agen
   assert.equal(principal.workerName, 'linear-antigravity-agent');
 });
 
+test('relay rejects a capability whose Bridge job-state authority is terminal', async t => {
+  const f = await fixture(t);
+  const key = await f.addJob();
+  const issued = await f.authority.issue({ jobKey: key });
+  const record = await f.capabilityStore.get(issued.capabilityId);
+  assert.equal(record.jobState, 'running');
+  assert.ok(Number.isSafeInteger(record.authorityIssuedAt));
+  await f.capabilityStore.put({ ...record, jobState: 'completed' });
+  assert.equal(await f.authority.authenticate(issued.token), null);
+});
+
+test('startup reconciliation re-revokes terminal capabilities even when the ledger already says revoked', async t => {
+  const f = await fixture(t);
+  const key = await f.addJob();
+  const issued = await f.authority.issue({ jobKey: key });
+  await f.jobStore.transition(key, 'completed', { exitCode: 0 });
+  const ledger = await f.jobStore.get(key);
+  assert.ok(ledger.notebooklmCapabilityRevokedAt);
+  const activeAgain = await f.capabilityStore.get(issued.capabilityId);
+  await f.capabilityStore.put({ ...activeAgain, revokedAt: null, jobState: 'running' });
+  assert.ok(await f.authority.authenticate(issued.token));
+  assert.equal(await f.jobStore.reconcile(), 0);
+  assert.equal(await f.authority.authenticate(issued.token), null);
+  assert.ok((await f.capabilityStore.get(issued.capabilityId)).revokedAt);
+});
+
 test('terminal job transitions automatically revoke the capability', async t => {
   const f = await fixture(t);
   const key = await f.addJob();
@@ -283,6 +309,7 @@ test('authenticated agent capability completes NotebookLM initialize, discovery 
   t.after(() => new Promise(resolve => upstream.close(resolve)));
   const proxy = createNotebookLmMcpProxy({
     upstreamUrl: 'http://127.0.0.1:' + upstream.address().port + '/mcp',
+    loadScope: async tenant => tenant === tenantA ? new Map([['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', new Set(['follow-up-conversation-id'])]]) : new Map(),
   });
   const route = createNotebookLmMcpRoute({
     capabilityAuthority: f.authority, proxy,
@@ -329,7 +356,7 @@ test('authenticated agent capability completes NotebookLM initialize, discovery 
 
   const answer = await rpc(4, 'tools/call', {
     name: 'chat_ask',
-    arguments: { notebook_id: 'notebook-helpdesk', question: 'Summarize the project.' },
+    arguments: { notebook: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', conversation_id: 'follow-up-conversation-id', question: 'Summarize the project.' },
   }, sessionId);
   assert.equal(answer.status, 200);
   const answerPayload = JSON.parse((await answer.text()).split('\n')
@@ -343,7 +370,93 @@ test('authenticated agent capability completes NotebookLM initialize, discovery 
 
   await f.jobStore.transition(key, 'completed');
   const afterEnd = await rpc(5, 'tools/call', {
-    name: 'chat_ask', arguments: { notebook_id: 'notebook-helpdesk', question: 'Follow up.' },
+    name: 'chat_ask', arguments: { notebook: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', conversation_id: 'follow-up-conversation-id', question: 'Follow up.' },
   }, sessionId);
   assert.equal(afterEnd.status, 401);
+});
+
+test('expired or revoked capability rotates without rebinding job identity', async t => {
+  let clock = Date.now();
+  const f = await fixture(t, {now: () => clock});
+  const key = await f.addJob();
+  const first = await f.authority.issue({jobKey:key});
+  clock += 60001;
+  const second = await f.authority.issue({jobKey:key});
+  assert.notEqual(second.capabilityId, first.capabilityId);
+  assert.ok((await f.capabilityStore.get(first.capabilityId)).revokedAt);
+  assert.equal(await f.authority.authenticate(first.token),null);
+  assert.equal((await f.authority.authenticate(second.token)).tenantId,tenantA);
+  await f.authority.revoke({jobKey:key});
+  const third = await f.authority.issue({jobKey:key});
+  assert.equal(await f.authority.authenticate(second.token),null);
+  assert.equal((await f.authority.authenticate(third.token)).agentSessionId,sessionA);
+  await f.jobStore.transition(key,'completed');
+  assert.equal(await f.authority.authenticate(third.token),null);
+  await assert.rejects(()=>f.authority.issue({jobKey:key}),/NOT_AUTHORIZED/);
+});
+
+test('concurrent replacement permits exactly one new capability', async t => {
+  let clock=Date.now();
+  const f=await fixture(t,{now:()=>clock});
+  const key=await f.addJob();
+  const first=await f.authority.issue({jobKey:key});
+  clock+=60001;
+  const results=await Promise.allSettled([f.authority.issue({jobKey:key}),f.authority.issue({jobKey:key})]);
+  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+  assert.match(results.find(x=>x.status==='rejected').reason.message,/ALREADY_ACTIVE/);
+  assert.ok((await f.capabilityStore.get(first.capabilityId)).revokedAt);
+});
+
+test('rotation denies new issuance when old capability revocation fails', async t => {
+  let clock=Date.now();
+  const f=await fixture(t,{now:()=>clock});
+  const key=await f.addJob();
+  const first=await f.authority.issue({jobKey:key});
+  clock+=60001;
+  f.jobStore.setNotebookLmCapabilityRevoker(async()=>{throw Error('authority unavailable');});
+  await assert.rejects(()=>f.authority.issue({jobKey:key}),/authority unavailable/);
+  assert.equal((await f.jobStore.get(key)).notebooklmCapabilityId,first.capabilityId);
+  assert.equal((await fs.readdir(f.capabilityStore.root)).filter(x=>x.endsWith('.json')).length,1);
+});
+
+test('active lifecycle renews the same token and stops at completion', async t => {
+  let clock = Date.now();
+  const f = await fixture(t, {now:()=>clock});
+  const key = await f.addJob();
+  const issued = await f.authority.issue({jobKey:key});
+  clock += 31000;
+  assert.equal(await f.authority.renewActive(),1);
+  const row = await f.jobStore.get(key);
+  assert.equal(row.notebooklmCapabilityId,issued.capabilityId);
+  assert.equal(row.notebooklmCapabilityExpiresAt,clock+60000);
+  clock += 30000;
+  assert.ok(await f.authority.authenticate(issued.token));
+  await f.jobStore.transition(key,'completed');
+  assert.equal(await f.authority.renewActive(),0);
+  assert.equal(await f.authority.authenticate(issued.token),null);
+});
+
+test('renewal cannot revive expired tokens or exceed the absolute lifetime',async t=>{
+  let clock=Date.now();
+  const f=await fixture(t,{now:()=>clock,ttlMs:4*60*60_000});
+  const key=await f.addJob();
+  const issued=await f.authority.issue({jobKey:key});
+  const hardEnd=clock+12*60*60_000;
+  for(let i=0;i<5;i++){clock+=2*60*60_000;await f.authority.renewActive();}
+  assert.equal((await f.jobStore.get(key)).notebooklmCapabilityExpiresAt,hardEnd);
+  clock=hardEnd;
+  assert.equal(await f.authority.renewActive(),0);
+  assert.equal(await f.authority.authenticate(issued.token),null);
+});
+
+test('renewal and terminal transition serialize without resurrecting a revoked token',async t=>{
+  let clock=Date.now();
+  const f=await fixture(t,{now:()=>clock});
+  const key=await f.addJob();
+  const issued=await f.authority.issue({jobKey:key});
+  clock+=31000;
+  await Promise.all([f.authority.renewActive(),f.jobStore.transition(key,'completed')]);
+  assert.equal((await f.jobStore.get(key)).state,'completed');
+  assert.ok((await f.capabilityStore.get(issued.capabilityId)).revokedAt);
+  assert.equal(await f.authority.authenticate(issued.token),null);
 });

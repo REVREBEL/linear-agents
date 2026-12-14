@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {createJobStore} from '../jobs/persistence/job-store.mjs';
+import {createNotebookLmCapabilityAuthority,createNotebookLmCapabilityAuthenticator} from '../bridge/server/mcp-relay/notebooklm-capability.mjs';
+import {createNotebookLmCapabilityStore} from '../bridge/server/mcp-relay/notebooklm-capability-store.mjs';
+import {startNotebookLmLiveAdmission,checkNotebookLmLiveAdmission} from '../bridge/server/mcp-relay/notebooklm-live-admission.mjs';
+test('live socket rejects stale capability after durable completion during authority outage',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'abr132-live-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const jobStore=createJobStore(root);
+  const capabilityStore=createNotebookLmCapabilityStore({root:path.join(root,'capabilities')});
+  const registry={agents:[{id:'gemini',worker:{deployedName:'linear-gemini-agent'},executionPolicy:{security:{mcpToolAllowlist:['notebooklm/notebook_list']}}}]};
+  const key='gemini:live';
+  await jobStore.claim(key,{agent:'gemini'});
+  await jobStore.transition(key,'running',{agentSessionId:'11111111-1111-4111-8111-111111111111',organizationId:'22222222-2222-4222-8222-222222222222',issueId:'ABR-132'});
+  const authority=createNotebookLmCapabilityAuthority({jobStore,capabilityStore,registry,enabled:true});
+  const issued=await authority.issue({jobKey:key});
+  const socketPath=path.join(root,'validate.sock');
+  const server=await startNotebookLmLiveAdmission({jobStore,socketPath});
+  t.after(()=>{if(server.listening)server.close();});
+  const auth=createNotebookLmCapabilityAuthenticator({capabilityStore,registry,verifyLiveJob:p=>checkNotebookLmLiveAdmission(p,{socketPath})});
+  const principal=await auth.authenticate(issued.token);
+  assert.ok(principal);
+  for(const field of ['tenantId','agentSessionId','agentId','issueId','workerName','capabilityId','jobKey'])
+    assert.equal(await checkNotebookLmLiveAdmission({...principal,[field]:'foreign'},{socketPath}),false,field);
+  await jobStore.setNotebookLmCapabilityRevoker(async()=>{throw Error('authority offline');});
+  await jobStore.transition(key,'completed');
+  assert.equal((await jobStore.get(key)).state,'completed');
+  assert.equal((await jobStore.get(key)).notebooklmRevocationPending,true);
+  assert.equal((await capabilityStore.get(issued.capabilityId)).revokedAt,null);
+  assert.equal(await auth.authenticate(issued.token),null);
+  await new Promise(resolve=>server.close(resolve));
+  assert.equal(await checkNotebookLmLiveAdmission(principal,{socketPath}),false);
+});

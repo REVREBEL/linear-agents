@@ -130,7 +130,8 @@ export async function coordinateLocalExecution({
 
   if (agent !== "trae") await jobStore.transition(jobKey, "launching", { attempts: 1 });
   let notebookLmCapabilityToken = null;
-  if (notebookLmCapabilities && ["antigravity", "chatgpt-cli", "gemini"].includes(agent)) {
+  if (notebookLmCapabilities && agent === "gemini" &&
+      !(agent === "gemini" && geminiLaunchMode === "warp")) {
     try {
       notebookLmCapabilityToken = (await notebookLmCapabilities.issue({ jobKey })).token;
     } catch {
@@ -148,6 +149,7 @@ export async function coordinateLocalExecution({
       agySessionQueue, extractAgentSessionId, readAgyProjectConversation,
       saveAgyProjectConversation, recordResumedConversation, startAntigravity,
       notebookLmCapabilityToken,
+      notebookLmCapabilities,
       jobStore,
     });
   } else if (agent === "chatgpt-cli") {
@@ -155,6 +157,7 @@ export async function coordinateLocalExecution({
       job: routedJob, workspace, jobKey, credential,
       enqueueChatgptHandoff, startChatgptOpenCode, jobStore,
       notebookLmCapabilityToken,
+      notebookLmCapabilities,
     });
   } else if (agent === "chatgpt") {
     await dispatchers.chatgptHuman({

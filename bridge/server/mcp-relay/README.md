@@ -1,37 +1,50 @@
 # NotebookLM MCP relay
 
 The relay exposes the existing notebooklm-py Streamable HTTP service through a
-separate authenticated loopback listener.
+separate authenticated, host-local Unix socket.
 
 - Upstream: http://127.0.0.1:9420/mcp
-- Relay: http://127.0.0.1:9430/mcp/notebooklm
-- Health: http://127.0.0.1:9430/health
-- Listener bind is hard-coded to 127.0.0.1; the server refuses other bind
-  addresses.
+- Relay: `/run/notebooklm-relay/mcp.sock`, path `/mcp/notebooklm`.
+- Health: `curl --unix-socket /run/notebooklm-relay/mcp.sock http://localhost/health`.
+- systemd owns the socket and its root-controlled parent. No TCP relay listener.
 - No Cloudflare route or public ingress is configured.
 
 ## Runtime identities and data boundary
 
-agent-bridge issues and revokes capabilities. It writes only capability
-records to /opt/state/notebooklm-capabilities. The directory is owned by
-agent-bridge:notebooklm-capability, mode 2750; records are mode 0640.
-The dedicated notebooklm-relay service identity is a member of
-notebooklm-capability and receives read-only access to that directory.
-It does not receive access to the private job ledger, Bridge secrets, Google
-cookies, or the notebooklm-mcp service environment.
+The Bridge does not write capability records directly. A dedicated
+`notebooklm-authority` service owns `/opt/state/notebooklm-capabilities`
+(`notebooklm-authority:notebooklm-capability`, mode 2750; records mode 0640).
+It accepts capability issue, lookup and revocation requests over a private
+Unix socket. The socket is accessible to the Bridge service identity, but each
+request also requires an HMAC signature, timestamp and one-time nonce.
 
-The Bridge systemd drop-in adds only the capability directory to its existing
-writable paths. The relay has a separate hardened systemd unit, no writable
-paths, no Linux capabilities, and IP address filtering limited to localhost.
-The relay reads the deployed agents/registry.json to enforce each agent's
-current notebooklm tool allowlist.
+The Bridge receives the authority secret through an inherited memory-backed
+file descriptor from the root privilege-drop wrapper. It reads and closes the
+file descriptor before dispatching work; ordinary agent subprocesses do not
+inherit the descriptor or secret. The authority service validates the signed
+request against the approved Registry v2 worker identity, allowlist, job
+state, session, tenant, issue, expiry and capability digest before writing.
 
-notebooklm-capability-store.mjs stores one SHA-256 token digest and its
-immutable job/session/tenant/issue/agent/worker binding per capability. The
-raw bearer is never written to disk. The relay's authenticator reads only this
-narrow capability store. Job identity fields become immutable once a
-capability has been issued. The Bridge revokes the store record before it
-persists a terminal or interrupted job transition.
+The `notebooklm-relay` service identity belongs to
+`notebooklm-capability` and receives read-only access to the capability store.
+`agent-bridge` is deliberately excluded from that group and has no direct
+filesystem write access. The Bridge systemd drop-in does not grant the store
+as a writable path. The relay does not receive access to the private job
+ledger, Bridge secrets, Google cookies, or the notebooklm-mcp service
+environment.
+
+The relay reads the deployed `agents/registry.json` to enforce each agent's
+current NotebookLM tool allowlist. Capability records include the Bridge-issued
+active job state. Job-store terminal transitions revoke the record through the
+authority service before persisting the terminal state; startup reconciliation
+revokes interrupted jobs. The relay rejects revoked, expired or non-active
+records on every request.
+
+The authority HMAC key is supplied as `NOTEBOOKLM_AUTHORITY_SECRET` by the
+canonical 1Password Environment. It must contain at least 32 bytes. The Bridge
+wrapper treats it as optional while the feature is disabled, but passes it to
+the Bridge only through the private file descriptor. The authority service
+requires it to start.
 
 ## Agent transports
 
@@ -51,20 +64,47 @@ source_read, source_search, chat_ask, chat_start, chat_status, and chat_cancel.
 Discovery is filtered and every tool call is checked again. NotebookLM answer
 content, citations and conversation IDs pass through unchanged.
 
+## Tenant notebook scope
+
+The root-owned, mode 0644 `/opt/config/agent-bridge/notebooklm-scope.json`
+policy is re-read on every tool call. Its schema is version 1 with a `tenants`
+object keyed by canonical organization UUID; each value is an array of
+objects with `id` (canonical notebook UUID) and `conversationIds` (explicit
+approved conversation IDs). The installer creates an empty policy by default
+and preserves existing policy. No notebook is assigned to multiple tenants.
+Notebook discovery returns only configured IDs, not the account-wide catalog.
+All notebook references must be exact IDs. Because notebooklm-py implicitly
+reuses the most recent conversation, chat operations require an explicit
+approved conversation ID. Detached chat start and task-ID polling/cancellation
+remain denied until a safe ownership and new-conversation mechanism exists.
+The direct upstream listener is not yet isolated from agent processes; full
+agent execution isolation remains a prerequisite for production activation.
+
 ## Installation and activation
 
-Run scripts/linux/install-notebooklm-relay.sh as root to create the dedicated
-identity/group, capability directory, relay runtime, systemd unit and Bridge
-write-path drop-in. The installer starts the relay but does not enable
-capability issuance or restart the Bridge.
+Run scripts/linux/install-notebooklm-relay.sh as root to create the separate
+authority and relay identities, authority-owned capability directory, private
+Unix socket runtime, service units and agent-only MCP configuration. The
+installer stops the Bridge, authority and relay before changing supplementary
+groups and store ownership. It rejects hard-linked records and special files
+rather than changing their ownership, then leaves the Bridge stopped. The
+installer installs but leaves the authority unit disabled until the canonical
+1Password Environment contains `NOTEBOOKLM_AUTHORITY_SECRET`. It starts the
+read-only relay independently. Once the secret is present, run
+`systemctl enable --now notebooklm-authority.service`; after its socket is
+ready, start `agent-bridge.service` to restore Bridge processing. The
+NotebookLM feature flag remains default-off until separately enabled.
 
-BRIDGE_NOTEBOOKLM_MCP_ENABLED remains false by default. After this branch is
-merged and deployed, restart agent-bridge.service so it loads the capability
-store integration and supplementary group. Then enable the feature flag in the
-canonical Bridge environment and restart it. Until that activation, the relay
-health endpoint is available but all MCP requests require a valid capability.
+`BRIDGE_NOTEBOOKLM_MCP_ENABLED` remains false by default. After this branch is
+merged and deployed, add the authority secret to the canonical 1Password
+Environment, start `notebooklm-authority.service`, and restart
+`agent-bridge.service`. Only then enable the feature flag and restart the
+Bridge. Until activation, no agent capability can be issued.
 
 Tests:
+- scripts/test-notebooklm-authority-ipc.mjs
 - scripts/test-notebooklm-capability.mjs
 - scripts/test-notebooklm-mcp-proxy.mjs
 - scripts/test-notebooklm-relay.mjs
+- scripts/test-notebooklm-installer.py
+- scripts/test-notebooklm-service-exec.py

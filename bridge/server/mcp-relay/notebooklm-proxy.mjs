@@ -9,7 +9,7 @@ const APPROVED_TOOLS = new Set([
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_LIST_RESPONSE_BYTES = 2 * 1024 * 1024;
 const SESSION_ID = /^[\x21-\x7E]{1,256}$/;
-const SESSION_TTL_MS = 60 * 60_000;
+const SESSION_TTL_MS = 12 * 60 * 60_000;
 const MAX_SESSIONS = 10_000;
 
 function json(response, status, value, headers = {}) {
@@ -113,11 +113,21 @@ function responseHeaders(upstream, sessionId = null) {
   return headers;
 }
 
-function pipeResponse(upstream, response, sessionId = null) {
+function pipeResponse(upstream, response, sessionId = null, cleanup = () => {}) {
   response.writeHead(upstream.status, responseHeaders(upstream, sessionId));
-  if (!upstream.body) return response.end();
-  Readable.fromWeb(upstream.body).on('error', () => response.destroy())
-    .pipe(response);
+  if (!upstream.body) {
+    cleanup();
+    return response.end();
+  }
+  const stream = Readable.fromWeb(upstream.body);
+  const finish = () => cleanup();
+  stream.once('end', finish);
+  stream.once('error', () => {
+    finish();
+    response.destroy();
+  });
+  response.once('close', finish);
+  stream.pipe(response);
 }
 
 function validateUpstreamUrl(value) {
@@ -139,6 +149,7 @@ function validateUpstreamUrl(value) {
 export function createNotebookLmMcpProxy({
   upstreamUrl = 'http://127.0.0.1:9420/mcp',
   fetchImpl = fetch,
+  loadScope = async () => new Map(),
   now = () => Date.now(),
   requestTimeoutMs = 180_000,
 }) {
@@ -160,13 +171,13 @@ export function createNotebookLmMcpProxy({
         session.tenantId !== principal.tenantId ||
         session.agentId !== principal.agentId ||
         session.workerName !== principal.workerName) {
-      if (sessionId) sessions.delete(sessionId);
+      if (session && session.expiresAt <= now()) sessions.delete(sessionId);
       return null;
     }
     return session;
   }
 
-  async function upstreamRequest(request, body, sessionId = null) {
+  async function upstreamRequest(request, response, body, sessionId = null) {
     const headers = {
       Accept: request.headers.accept || 'application/json, text/event-stream',
     };
@@ -174,16 +185,39 @@ export function createNotebookLmMcpProxy({
     const protocol = request.headers['mcp-protocol-version'];
     if (protocol) headers['MCP-Protocol-Version'] = protocol;
     if (sessionId) headers['Mcp-Session-Id'] = sessionId;
-    return fetchImpl(endpoint, {
-      method: request.method,
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(requestTimeoutMs),
-      redirect: 'error',
-    });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), requestTimeoutMs);
+    const onAborted = () => controller.abort();
+    const onResponseClose = () => {
+      if (!response.writableEnded) controller.abort();
+    };
+    request.once('aborted', onAborted);
+    response.once('close', onResponseClose);
+    const cleanup = () => {
+      clearTimeout(timer);
+      request.off('aborted', onAborted);
+      response.off('close', onResponseClose);
+    };
+    try {
+      const upstream = await fetchImpl(endpoint, {
+        method: request.method,
+        headers,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: controller.signal,
+        redirect: 'error',
+      });
+      // Bound time-to-headers, not the lifetime of a streamed MCP response.
+      clearTimeout(timer);
+      return { upstream, cleanup };
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
   }
 
-  async function handle(request, response, principal) {
+
+  async function handle(request, response, principal, { revalidate } = {}) {
     if (!principal || typeof principal.identityKey !== 'string' ||
         typeof principal.capabilityId !== 'string' ||
         typeof principal.jobKey !== 'string' ||
@@ -211,6 +245,21 @@ export function createNotebookLmMcpProxy({
       if (!validJsonRpc(body)) return json(response, 400, { error: 'INVALID_JSONRPC' });
     }
 
+    if (typeof revalidate === 'function') {
+      const current = await revalidate().catch(() => null);
+      if (!current || current.identityKey !== principal.identityKey ||
+          current.capabilityId !== principal.capabilityId ||
+          current.jobKey !== principal.jobKey ||
+          current.agentSessionId !== principal.agentSessionId ||
+          current.tenantId !== principal.tenantId ||
+          current.agentId !== principal.agentId ||
+          current.workerName !== principal.workerName ||
+          current.expiresAt <= now()) {
+        return json(response, 401, { error: 'NOTEBOOKLM_CAPABILITY_REVOKED' });
+      }
+      principal = current;
+    }
+
     if (method === 'POST' && body.method === 'initialize') {
       if (request.headers['mcp-session-id']) {
         return json(response, 400, { error: 'SESSION_ID_NOT_ALLOWED_ON_INITIALIZE' });
@@ -225,12 +274,14 @@ export function createNotebookLmMcpProxy({
             data: { supported: [...SUPPORTED_PROTOCOLS], requested: version ?? null } },
         });
       }
-      let upstream;
-      try { upstream = await upstreamRequest(request, body); }
+      let upstreamCall;
+      try { upstreamCall = await upstreamRequest(request, response, body); }
       catch { return json(response, 502, { error: 'NOTEBOOKLM_UPSTREAM_UNAVAILABLE' }); }
+      const { upstream, cleanup } = upstreamCall;
       const sessionId = upstream.headers.get('mcp-session-id');
       if (!upstream.ok || !sessionId || !SESSION_ID.test(sessionId)) {
         await boundedText(upstream, 64 * 1024).catch(() => '');
+        cleanup();
         return json(response, 502, { error: 'NOTEBOOKLM_UPSTREAM_SESSION_FAILED' });
       }
       const createdAt = now();
@@ -242,14 +293,16 @@ export function createNotebookLmMcpProxy({
           method: 'DELETE', headers: { 'Mcp-Session-Id': sessionId },
           signal: AbortSignal.timeout(5_000), redirect: 'error',
         }).catch(() => {});
+        cleanup();
         return json(response, 503, { error: 'MCP_SESSION_CAPACITY' });
       }
-      const expiresAt = Math.min(createdAt + SESSION_TTL_MS, principal.expiresAt);
+      const expiresAt = createdAt + SESSION_TTL_MS;
       if (expiresAt <= createdAt) {
         await fetchImpl(endpoint, {
           method: 'DELETE', headers: { 'Mcp-Session-Id': sessionId },
           signal: AbortSignal.timeout(5_000), redirect: 'error',
         }).catch(() => {});
+        cleanup();
         return json(response, 401, { error: 'NOTEBOOKLM_CAPABILITY_EXPIRED' });
       }
       sessions.set(sessionId, Object.freeze({
@@ -261,19 +314,59 @@ export function createNotebookLmMcpProxy({
         agentId: principal.agentId,
         workerName: principal.workerName,
         createdAt,
+        tasks: new Map(),
         expiresAt,
       }));
-      return pipeResponse(upstream, response, sessionId);
+      return pipeResponse(upstream, response, sessionId, cleanup);
     }
 
     const sessionId = request.headers['mcp-session-id'];
-    if (!sessionFor(sessionId, principal))
+    const session = sessionFor(sessionId, principal);
+    if (!session)
       return json(response, 401, { error: 'MCP_SESSION_NOT_AUTHORIZED' });
 
+    if (method === 'GET') return json(response, 405, { error: 'MCP_GET_NOT_SUPPORTED' });
     if (method === 'POST') {
       if (body.method === 'tools/call') {
         if (!isAllowedTool(principal, body.params?.name))
           return json(response, 403, { error: 'TOOL_NOT_AUTHORIZED' });
+        let scope;
+        try { scope = await loadScope(principal.tenantId); }
+        catch { return json(response, 403, { error: 'NOTEBOOK_SCOPE_UNAVAILABLE' }); }
+        const name = body.params.name;
+        const args = body.params.arguments ?? {};
+        if (!args || typeof args !== 'object' || Array.isArray(args))
+          return json(response, 400, { error: 'INVALID_TOOL_ARGUMENTS' });
+        if (name === 'notebook_list') {
+          // Do not call the account-wide upstream listing. Only configured
+          // notebook IDs are disclosed; pagination is scoped to this tenant.
+          const limit = args.limit ?? 50, offset = args.offset ?? 0;
+          if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+              !Number.isSafeInteger(offset) || offset < 0)
+            return json(response, 400, { error: 'INVALID_NOTEBOOK_PAGINATION' });
+          const ids = [...scope.keys()];
+          const data = { notebooks: ids.slice(offset, offset + limit).map(id => ({ id })),
+            total: ids.length, offset, has_more: offset + limit < ids.length };
+          return json(response, 200, { jsonrpc: '2.0', id: body.id,
+            result: { structuredContent: data, content: [{type: 'text', text: JSON.stringify(data)}] } });
+        }
+        // Only canonical notebook IDs, never title/prefix resolution.
+        if (typeof args.notebook !== 'string' || !scope.has(args.notebook) ||
+            Object.hasOwn(args, 'notebook_id'))
+          return json(response, 403, { error: 'NOTEBOOK_NOT_AUTHORIZED' });
+        if (name.startsWith('chat_')) {
+          // Upstream defaults to the account's most recent conversation.
+          // Never permit implicit conversation selection or unowned task IDs.
+          if (typeof args.conversation_id !== 'string' ||
+              !scope.get(args.notebook).has(args.conversation_id))
+            return json(response, 403, { error: 'CONVERSATION_NOT_AUTHORIZED' });
+          if (args.task_id !== undefined && args.task_id !== null)
+            return json(response, 403, { error: 'DETACHED_TASK_NOT_AUTHORIZED' });
+          // Detached work cannot yet be safely bound to a capability across
+          // relay restarts. Fail closed until that ownership is implemented.
+          if (name === 'chat_start')
+            return json(response, 403, { error: 'DETACHED_TASK_NOT_AUTHORIZED' });
+        }
       } else if (![
         'tools/list', 'ping', 'notifications/initialized',
         'notifications/cancelled',
@@ -282,17 +375,21 @@ export function createNotebookLmMcpProxy({
       }
     }
 
-    let upstream;
-    try { upstream = await upstreamRequest(request, body, sessionId); }
-    catch { return json(response, 502, { error: 'NOTEBOOKLM_UPSTREAM_UNAVAILABLE' }); }
+    let upstreamCall;
+    try {
+      upstreamCall = await upstreamRequest(request, response, body, sessionId);
+    } catch {
+      return json(response, 502, { error: 'NOTEBOOKLM_UPSTREAM_UNAVAILABLE' });
+    }
+    const { upstream, cleanup } = upstreamCall;
 
     if (method === 'DELETE') {
       sessions.delete(sessionId);
-      return pipeResponse(upstream, response);
+      return pipeResponse(upstream, response, null, cleanup);
     }
     if (upstream.status === 404 || upstream.status === 410) {
       sessions.delete(sessionId);
-      return pipeResponse(upstream, response);
+      return pipeResponse(upstream, response, sessionId, cleanup);
     }
     if (method === 'POST' && body.method === 'tools/list' && upstream.ok) {
       const contentType = upstream.headers.get('content-type') || '';
@@ -302,14 +399,17 @@ export function createNotebookLmMcpProxy({
           ? transformSseTools(text, principal)
           : JSON.stringify(filterToolList(JSON.parse(text), principal));
         response.writeHead(upstream.status, responseHeaders(upstream, sessionId));
-        return response.end(filtered);
-      } catch {
+        response.end(filtered);
+        cleanup();
+        return;
+      } catch (error) {
+        cleanup();
         return json(response, 502, { error: 'NOTEBOOKLM_TOOLS_LIST_INVALID' });
       }
     }
     // Preserve NotebookLM answer text, citations, structuredContent and
     // conversation IDs exactly as returned by the upstream MCP server.
-    return pipeResponse(upstream, response, sessionId);
+    return pipeResponse(upstream, response, sessionId, cleanup);
   }
 
   return Object.freeze({

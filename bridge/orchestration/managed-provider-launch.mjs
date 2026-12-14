@@ -37,7 +37,6 @@ export function createManagedProviderLauncher({providerConfigs,isolatedSpawn,agy
       if(typeof notebookLmCapabilityToken!=='string'||
         !/^nbm1\.[a-f0-9-]{36}\.[A-Za-z0-9_-]{43}$/.test(notebookLmCapabilityToken))throw deny();
       env.NOTEBOOKLM_MCP_TOKEN=notebookLmCapabilityToken;
-      if(agent==='antigravity')env.HOME='/opt/state/agents/gemini';
       if(agent==='chatgpt-cli')env.OPENCODE_CONFIG='/opt/state/agents/chatgpt-cli/notebooklm-session.json';
     }
     let command=c.binary,args,stdin=null;

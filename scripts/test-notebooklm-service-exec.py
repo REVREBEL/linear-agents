@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+import importlib.util
+import grp
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).parent / 'linux/op-service-exec.py'
+SPEC = importlib.util.spec_from_file_location('op_service_exec', MODULE_PATH)
+EXEC = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(EXEC)
+
+
+class ServiceCredentialHandoffTests(unittest.TestCase):
+    def test_authority_secret_is_handed_off_by_inheritable_memfd(self):
+        secret = 'unit-test-secret-not-an-environment-value'
+        fd = EXEC.create_inherited_secret_fd(secret)
+        try:
+            self.assertTrue(os.get_inheritable(fd))
+            self.assertEqual(os.read(fd, 4096).decode(), secret)
+            with self.assertRaises(OSError):
+                os.write(fd, b'agent-modified-secret')
+        finally:
+            os.close(fd)
+
+    def test_authority_service_can_drop_privileges_before_capability_bounding(self):
+        unit = (Path(__file__).parent / 'linux/systemd/notebooklm-authority.service').read_text()
+        self.assertIn('User=root', unit)
+        self.assertIn('ExecStartPre=/usr/bin/chown notebooklm-authority:agent-bridge', unit)
+        self.assertIn('op-service-exec notebooklm-authority --', unit)
+        self.assertNotRegex(unit, r'(?m)^CapabilityBoundingSet=')
+
+    def test_installer_excludes_bridge_from_capability_group_and_store_writes(self):
+        installer = (Path(__file__).parent / 'linux/install-notebooklm-relay.sh').read_text()
+        self.assertIn('gpasswd -M notebooklm-authority,notebooklm-relay notebooklm-capability', installer)
+        self.assertIn('systemctl disable notebooklm-authority.service', installer)
+        self.assertNotIn('systemctl enable notebooklm-authority.service', installer)
+        self.assertIn('systemctl stop "$unit"', installer)
+        self.assertIn('find -P "$STORE" -type f -links +1 -print -quit', installer)
+        self.assertIn('! -type d ! -type f -print -quit', installer)
+        self.assertIn('ReadWritePaths=/opt/state/services/agent-bridge /var/lib/agent-bridge/worktrees', installer)
+        self.assertNotIn('ReadWritePaths=/opt/state/services/agent-bridge /var/lib/agent-bridge/worktrees /opt/state/notebooklm-capabilities', installer)
+
+    @unittest.skipUnless(os.geteuid() == 0 and shutil.which('setpriv'),
+                         'requires root and setpriv to test deployed service identities')
+    def test_agent_bridge_cannot_read_create_or_modify_capability_records(self):
+        try:
+            agent = pwd.getpwnam('agent-bridge')
+            bridge_ops = grp.getgrnam('bridge-ops')
+            capability = grp.getgrnam('notebooklm-capability')
+        except KeyError:
+            self.skipTest('deployed Agent Bridge groups are unavailable')
+        with tempfile.TemporaryDirectory(prefix='abr132-capability-boundary-') as root:
+            os.chmod(root, 0o755)
+            store = Path(root) / 'capabilities'
+            store.mkdir(mode=0o700)
+            os.chown(store, 65534, capability.gr_gid)
+            os.chmod(store, 0o2750)
+            record = store / 'capability.json'
+            record.write_text('{"owner":"authority"}\n')
+            os.chown(record, 65534, capability.gr_gid)
+            os.chmod(record, 0o640)
+            code = (
+                'import pathlib,sys\n'
+                'for op in ("read", "modify", "create"):\n'
+                ' p=pathlib.Path(sys.argv[1] if op != "create" else sys.argv[2])\n'
+                ' try:\n'
+                '  p.read_text() if op == "read" else p.write_text("agent")\n'
+                '  sys.exit(10)\n'
+                ' except OSError as e:\n'
+                '  if e.errno not in (13,1): raise\n'
+            )
+            result = subprocess.run([
+                'setpriv', '--reuid=' + str(agent.pw_uid),
+                '--regid=' + str(agent.pw_gid),
+                '--groups=' + str(bridge_ops.gr_gid), '--inh-caps=-all',
+                '--bounding-set=-all', '--', sys.executable, '-c', code,
+                str(record), str(store / 'new.json'),
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(record.read_text(), '{"owner":"authority"}\n')
+            self.assertFalse((store / 'new.json').exists())
+
+    @unittest.skipUnless(os.geteuid() == 0 and shutil.which('setpriv'),
+                         'requires root and setpriv to test deployed service identities')
+    def test_relay_identity_can_read_but_cannot_create_or_modify_capability_records(self):
+        try:
+            relay = pwd.getpwnam('notebooklm-relay')
+            capability = grp.getgrnam('notebooklm-capability')
+        except KeyError:
+            self.skipTest('deployed NotebookLM relay identity is unavailable')
+        with tempfile.TemporaryDirectory(prefix='abr132-relay-boundary-') as root:
+            os.chmod(root, 0o755)
+            store = Path(root) / 'capabilities'
+            store.mkdir(mode=0o700)
+            os.chown(store, 65534, capability.gr_gid)
+            os.chmod(store, 0o2750)
+            record = store / 'capability.json'
+            record.write_text('{"owner":"authority"}\n')
+            os.chown(record, 65534, capability.gr_gid)
+            os.chmod(record, 0o640)
+            code = (
+                'import pathlib,sys\n'
+                'p=pathlib.Path(sys.argv[1]); assert p.read_text()=="{\\"owner\\":\\"authority\\"}\\n"\n'
+                'for q in (p,pathlib.Path(sys.argv[2])):\n'
+                ' try: q.write_text("relay")\n'
+                ' except OSError as e:\n'
+                '  if e.errno not in (13,1): raise\n'
+                ' else: sys.exit(10)\n'
+            )
+            result = subprocess.run([
+                'setpriv', '--reuid=' + str(relay.pw_uid),
+                '--regid=' + str(relay.pw_gid),
+                '--groups=' + str(capability.gr_gid), '--inh-caps=-all',
+                '--bounding-set=-all', '--', sys.executable, '-c', code,
+                str(record), str(store / 'new.json'),
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(record.read_text(), '{"owner":"authority"}\n')
+            self.assertFalse((store / 'new.json').exists())
+
+    def test_agent_subprocess_does_not_inherit_authority_secret_fd(self):
+        fd = EXEC.create_inherited_secret_fd('unit-test-secret')
+        try:
+            code = 'import os,sys\ntry: os.fstat(int(sys.argv[1])); sys.exit(1)\nexcept OSError: sys.exit(0)'
+            result = subprocess.run(
+                [sys.executable, '-c', code, str(fd)],
+                close_fds=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0)
+        finally:
+            os.close(fd)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
