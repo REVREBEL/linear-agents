@@ -40,7 +40,7 @@ for unit in notebooklm-relay.socket notebooklm-authority.service notebooklm-rela
     systemctl stop "$unit"
   fi
 done
-if ss -ltn | grep -qE '127\.0\.0\.1:9430[[:space:]]'; then
+if [[ -n "$(ss -H -ltn 'sport = :9430')" ]]; then
   echo "Port 9430 is already listening; refusing to replace an active relay." >&2
   exit 1
 fi
