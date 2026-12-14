@@ -2,6 +2,19 @@
 
 This directory contains **versioned project commands and their tests**. It is not a deployment destination for machine-global CLI installation, private agent profiles, host credentials, or `/opt/tools/agents` runtime state.
 
+## ABR-133 — Live NotebookLM acceptance
+
+Run `node scripts/notebooklm-live-smoke.mjs <fixture.json>` from an actual
+authenticated local Agent Bridge job. The fixture supplies the approved
+`notebook`, `conversation`, `source`, `question`, `expected`, `followup` and
+`followupExpected` strings for a dedicated synthetic test notebook. The
+command uses only the inherited job-scoped capability and installed stdio
+relay; it cannot issue a capability or bypass the upstream access guard.
+It checks discovery, selection, grounded answers, citations and conversation
+history, emitting a JSON evidence record only after the full exchange passes.
+Use a non-sensitive test source and record the actual Linear session and
+Chrome-free host status separately. No separate CI workflow is required.
+
 ## ABR-119 — sealed install and read-only readiness contracts
 
 `recover-managed-submission.mjs` verifies the dedicated `agent-bridge` service identity before any offline recovery is allowed.
