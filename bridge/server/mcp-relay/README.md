@@ -101,8 +101,10 @@ NotebookLM feature flag remains default-off until separately enabled.
 `BRIDGE_NOTEBOOKLM_MCP_ENABLED` remains false by default. After this branch is
 merged and deployed, add the authority secret to the canonical 1Password
 Environment, start `notebooklm-authority.service`, and restart
-`agent-bridge.service`. Only then enable the feature flag and restart the
-Bridge. Until activation, no agent capability can be issued.
+`agent-bridge.service`. Only then set `BRIDGE_NOTEBOOKLM_MCP_ENABLED=true` in the root-owned
+`/opt/config/agent-bridge/runtime.env` and restart the Bridge. The privilege-drop
+wrapper reads this exact nonsecret setting before opening the live-admission
+socket, since the 1Password resolver filters inherited environment. Until activation, no agent capability can be issued.
 
 Tests:
 - scripts/test-notebooklm-authority-ipc.mjs

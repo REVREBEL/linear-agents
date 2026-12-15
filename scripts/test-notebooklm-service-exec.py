@@ -31,7 +31,15 @@ class ServiceCredentialHandoffTests(unittest.TestCase):
     def test_authority_service_can_drop_privileges_before_capability_bounding(self):
         unit = (Path(__file__).parent / 'linux/systemd/notebooklm-authority.service').read_text()
         self.assertIn('User=root', unit)
-        self.assertIn('ExecStartPre=/usr/bin/chown notebooklm-authority:agent-bridge', unit)
+        self.assertNotIn('RuntimeDirectory=notebooklm-authority', unit)
+        self.assertIn('ProtectHome=read-only', unit)
+        self.assertIn('/usr/bin/unshare --net', unit)
+        self.assertIn('RestrictNamespaces=net', unit)
+        self.assertIn('ExecStartPost=', unit)
+        self.assertIn('-- /usr/bin/node ', unit)
+        tmpfiles = (Path(__file__).parent / 'linux/systemd/notebooklm-bridge.tmpfiles.conf').read_text()
+        self.assertIn('d /run/notebooklm-authority 0750 notebooklm-authority agent-bridge -', tmpfiles)
+        self.assertIn('d /run/notebooklm-live-admission 0750 root notebooklm-capability -', tmpfiles)
         self.assertIn('op-service-exec notebooklm-authority --', unit)
         self.assertNotRegex(unit, r'(?m)^CapabilityBoundingSet=')
 
@@ -147,6 +155,24 @@ class ServiceCredentialHandoffTests(unittest.TestCase):
                 self.assertTrue(socket_path.is_socket())
             finally:
                 os.close(fd)
+
+    @unittest.skipUnless(os.geteuid() == 0, 'requires root-owned config')
+    def test_read_only_notebooklm_settings_before_privilege_drop(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / 'runtime.env'
+            config.write_text('OTHER_SETTING=not-forwarded\nBRIDGE_NOTEBOOKLM_MCP_ENABLED=true\nBRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS="60000"\n')
+            config.chmod(0o640)
+            self.assertEqual(EXEC.notebooklm_runtime_settings(config), {
+                'BRIDGE_NOTEBOOKLM_MCP_ENABLED': 'true',
+                'BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS': '60000',
+            })
+            config.chmod(0o666)
+            with self.assertRaises(RuntimeError):
+                EXEC.notebooklm_runtime_settings(config)
+            link = Path(root) / 'link'
+            link.symlink_to(config)
+            with self.assertRaises(OSError):
+                EXEC.notebooklm_runtime_settings(link)
 
     def test_agent_subprocess_does_not_inherit_authority_secret_fd(self):
         fd = EXEC.create_inherited_secret_fd('unit-test-secret')
