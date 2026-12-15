@@ -5,6 +5,7 @@ import fcntl
 import grp
 import os
 import pwd
+import shlex
 import socket
 import stat
 import sys
@@ -81,6 +82,29 @@ def create_live_admission_socket(directory, group):
         raise
 
 
+def notebooklm_runtime_settings(path='/opt/config/agent-bridge/runtime.env'):
+    """Read only NotebookLM feature settings from the protected runtime config."""
+    keys = {'BRIDGE_NOTEBOOKLM_MCP_ENABLED', 'BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS'}
+    settings = {}
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return settings
+    with os.fdopen(fd, 'r', encoding='utf-8') as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or info.st_size > 1024 * 1024:
+            raise RuntimeError('UNTRUSTED_BRIDGE_RUNTIME_CONFIG')
+        for line in source:
+            name, sep, value = line.strip().partition('=')
+            if name not in keys or not sep:
+                continue
+            parts = shlex.split(value)
+            if len(parts) != 1 or name in settings:
+                raise RuntimeError('INVALID_NOTEBOOKLM_RUNTIME_CONFIG')
+            settings[name] = parts[0]
+    return settings
+
+
 def main():
     if os.geteuid() != 0 or len(sys.argv) < 4 or sys.argv[1] not in SECRETS or sys.argv[2] != '--':
         print('usage: op-env -- op-service-exec SERVICE -- COMMAND [ARGS]', file=sys.stderr)
@@ -107,7 +131,15 @@ def main():
             inherited_fd = create_inherited_secret_fd(secret)
             env['NOTEBOOKLM_AUTHORITY_FD'] = str(inherited_fd)
             env['NOTEBOOKLM_AUTHORITY_SOCKET'] = '/run/notebooklm-authority/authority.sock'
-        if os.environ.get('BRIDGE_NOTEBOOKLM_MCP_ENABLED') == 'true':
+        # The canonical op-env resolver intentionally filters inherited environment.
+        # Read only these nonsecret settings before the privilege drop so the
+        # protected listening descriptor exists when the Bridge feature is enabled.
+        settings = notebooklm_runtime_settings()
+        enabled = os.environ.get('BRIDGE_NOTEBOOKLM_MCP_ENABLED', settings.get('BRIDGE_NOTEBOOKLM_MCP_ENABLED', 'false'))
+        if enabled not in ('true', 'false'):
+            raise RuntimeError('INVALID_NOTEBOOKLM_ENABLED_FLAG')
+        env['BRIDGE_NOTEBOOKLM_MCP_ENABLED'] = enabled
+        if enabled == 'true':
             if not secret or len(secret.encode('utf-8')) < 32:
                 raise RuntimeError('NOTEBOOKLM_AUTHORITY_SECRET_REQUIRED')
             admission_fd = create_live_admission_socket(
@@ -116,7 +148,7 @@ def main():
             )
             env['NOTEBOOKLM_LIVE_ADMISSION_FD'] = str(admission_fd)
             env['BRIDGE_NOTEBOOKLM_MCP_ENABLED'] = 'true'
-            ttl = os.environ.get('BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS')
+            ttl = os.environ.get('BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS', settings.get('BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS'))
             if ttl:
                 env['BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS'] = ttl
     if service == 'agent-bridge' and os.environ.get('NOTIFY_SOCKET'):

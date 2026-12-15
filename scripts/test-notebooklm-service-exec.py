@@ -156,6 +156,24 @@ class ServiceCredentialHandoffTests(unittest.TestCase):
             finally:
                 os.close(fd)
 
+    @unittest.skipUnless(os.geteuid() == 0, 'requires root-owned config')
+    def test_read_only_notebooklm_settings_before_privilege_drop(self):
+        with tempfile.TemporaryDirectory() as root:
+            config = Path(root) / 'runtime.env'
+            config.write_text('OTHER_SETTING=not-forwarded\nBRIDGE_NOTEBOOKLM_MCP_ENABLED=true\nBRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS="60000"\n')
+            config.chmod(0o640)
+            self.assertEqual(EXEC.notebooklm_runtime_settings(config), {
+                'BRIDGE_NOTEBOOKLM_MCP_ENABLED': 'true',
+                'BRIDGE_NOTEBOOKLM_CAPABILITY_TTL_MS': '60000',
+            })
+            config.chmod(0o666)
+            with self.assertRaises(RuntimeError):
+                EXEC.notebooklm_runtime_settings(config)
+            link = Path(root) / 'link'
+            link.symlink_to(config)
+            with self.assertRaises(OSError):
+                EXEC.notebooklm_runtime_settings(link)
+
     def test_agent_subprocess_does_not_inherit_authority_secret_fd(self):
         fd = EXEC.create_inherited_secret_fd('unit-test-secret')
         try:
