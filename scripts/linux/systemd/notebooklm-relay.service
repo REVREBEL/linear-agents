@@ -14,7 +14,7 @@ Environment=NODE_ENV=production
 Environment=NOTEBOOKLM_CAPABILITY_DIR=/opt/state/notebooklm-capabilities
 Environment=NOTEBOOKLM_REGISTRY_PATH=/opt/services/agent-bridge/agents/registry.json
 Environment=NOTEBOOKLM_UPSTREAM_URL=http://127.0.0.1:9420/mcp
-ExecStart=/opt/bin/node /opt/services/notebooklm-relay/notebooklm-relay-server.mjs
+ExecStart=/usr/bin/node /opt/services/notebooklm-relay/notebooklm-relay-server.mjs
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=10

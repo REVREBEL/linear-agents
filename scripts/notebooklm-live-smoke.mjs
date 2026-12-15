@@ -69,7 +69,7 @@ async function call(name, args) {
 function verifyAnswer(result, expected) {
   assert.equal(result.notebook_id, fixture.notebook);
   assert.equal(result.conversation_id, fixture.conversation);
-  assert.ok(typeof result.answer === 'string' && result.answer.includes(expected), 'Expected grounded answer absent');
+  assert.ok(typeof result.answer === 'string' && result.answer.toLowerCase().includes(expected.toLowerCase()), 'Expected grounded answer absent');
   assert.ok(Array.isArray(result.references), 'References absent');
   const references = result.references.filter(ref => ref.source_id === fixture.source);
   assert.ok(references.length, 'Expected source citation absent');

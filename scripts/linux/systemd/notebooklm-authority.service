@@ -7,17 +7,15 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
-RuntimeDirectory=notebooklm-authority
-RuntimeDirectoryMode=0750
-ExecStartPre=/usr/bin/chown notebooklm-authority:agent-bridge /run/notebooklm-authority
-ExecStartPre=/usr/bin/chmod 0750 /run/notebooklm-authority
 WorkingDirectory=/opt/services/notebooklm-authority
 Environment=NODE_ENV=production
 Environment=NOTEBOOKLM_CAPABILITY_DIR=/opt/state/notebooklm-capabilities
 Environment=NOTEBOOKLM_REGISTRY_PATH=/opt/services/agent-bridge/agents/registry.json
 Environment=NOTEBOOKLM_AUTHORITY_SOCKET=/run/notebooklm-authority/authority.sock
 Environment=NOTEBOOKLM_AUTHORITY_SOCKET_GROUP=agent-bridge
-ExecStart=/opt/bin/op-env -- /opt/bin/op-service-exec notebooklm-authority -- /opt/bin/node /opt/services/notebooklm-authority/notebooklm-capability-authority-server.mjs
+ExecStart=/opt/bin/op-env -- /usr/bin/unshare --net /opt/bin/op-service-exec notebooklm-authority -- /usr/bin/node /opt/services/notebooklm-authority/notebooklm-capability-authority-server.mjs
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do /usr/bin/curl --unix-socket /run/notebooklm-authority/authority.sock --silent --max-time 1 --output /dev/null http://localhost/health && exit 0; sleep 1; done; exit 1'
+TimeoutStartSec=40
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=10
@@ -26,19 +24,17 @@ NoNewPrivileges=false
 PrivateTmp=true
 PrivateDevices=true
 ProtectSystem=strict
-ProtectHome=true
+ProtectHome=read-only
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 ProtectClock=true
 ProtectHostname=true
 LockPersonality=true
-RestrictNamespaces=true
+RestrictNamespaces=net
 RestrictRealtime=true
 RestrictSUIDSGID=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-IPAddressDeny=any
-IPAddressAllow=localhost
 SystemCallArchitectures=native
 ReadWritePaths=/opt/state/notebooklm-capabilities /run/notebooklm-authority
 ReadOnlyPaths=/opt/services/notebooklm-authority /opt/services/agent-bridge/agents/registry.json

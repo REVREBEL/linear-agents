@@ -31,7 +31,15 @@ class ServiceCredentialHandoffTests(unittest.TestCase):
     def test_authority_service_can_drop_privileges_before_capability_bounding(self):
         unit = (Path(__file__).parent / 'linux/systemd/notebooklm-authority.service').read_text()
         self.assertIn('User=root', unit)
-        self.assertIn('ExecStartPre=/usr/bin/chown notebooklm-authority:agent-bridge', unit)
+        self.assertNotIn('RuntimeDirectory=notebooklm-authority', unit)
+        self.assertIn('ProtectHome=read-only', unit)
+        self.assertIn('/usr/bin/unshare --net', unit)
+        self.assertIn('RestrictNamespaces=net', unit)
+        self.assertIn('ExecStartPost=', unit)
+        self.assertIn('-- /usr/bin/node ', unit)
+        tmpfiles = (Path(__file__).parent / 'linux/systemd/notebooklm-bridge.tmpfiles.conf').read_text()
+        self.assertIn('d /run/notebooklm-authority 0750 notebooklm-authority agent-bridge -', tmpfiles)
+        self.assertIn('d /run/notebooklm-live-admission 0750 root notebooklm-capability -', tmpfiles)
         self.assertIn('op-service-exec notebooklm-authority --', unit)
         self.assertNotRegex(unit, r'(?m)^CapabilityBoundingSet=')
 
