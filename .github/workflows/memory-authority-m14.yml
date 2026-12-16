@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "26"
       - name: Python kernel peer credentials and root manifest negative tests
         run: python3 -m unittest discover -s memory/host-ipc -p 'test_*.py' -v
       - name: Node signed-job policy and standalone client Unix fixture
