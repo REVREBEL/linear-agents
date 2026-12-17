@@ -92,7 +92,7 @@
     "node": "26.15.0"
   },
   "dependencies": {
-    "@babel/parser": "8.1.2",
+    "@babel/parser": "8.1.5",
     "pdf-lib": "1.17.1",
     "ws": "8.23.2"
   }
