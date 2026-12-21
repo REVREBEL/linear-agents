@@ -44,6 +44,36 @@ class Tests(unittest.TestCase):
             self.assertFalse(checks.protected_dir("/tmp/not-there"))
             self.assertFalse(checks.protected_file("/tmp/not-there"))
 
+    def test_repository_reader_shared_across_agents_and_issues(self):
+        import hashlib, json
+        repo = "REVREBEL/linear-agents"
+        tenant = "tenant-a"
+        jobs = [
+            {"trustedJob":{"scope":{"tenantId":tenant,"agentId":"agent-a","repositoryId":repo,"issueId":"ABR-1"}}},
+            {"trustedJob":{"scope":{"tenantId":tenant,"agentId":"agent-a","repositoryId":repo,"issueId":"ABR-2"}}},
+            {"trustedJob":{"scope":{"tenantId":tenant,"agentId":"agent-b","repositoryId":repo,"issueId":"ABR-3"}}},
+        ]
+        bindings = checks.scope_bindings({"jobs":jobs})
+        self.assertEqual(len(bindings), 2)
+        self.assertEqual(len({b["reader"] for b in bindings}), 1)
+        self.assertEqual(len({b["writer"] for b in bindings}), 2)
+        self.assertEqual(len({b["user_id"] for b in bindings}), 1)
+        self.assertEqual({b["agent_id"] for b in bindings}, {"agent-a","agent-b"})
+        expected_user = hashlib.sha256(json.dumps([tenant,repo],separators=(",",":")).encode()).hexdigest()
+        self.assertTrue(all(b["user_id"] == expected_user for b in bindings))
+
+    def test_repository_reader_separates_tenants_and_repositories(self):
+        jobs = []
+        for tenant, agent, repo, issue in [
+            ("tenant-a","agent-a","REVREBEL/linear-agents","ABR-1"),
+            ("tenant-b","agent-a","REVREBEL/linear-agents","ABR-1"),
+            ("tenant-a","agent-a","REVREBEL/other","ABR-1"),
+        ]:
+            jobs.append({"trustedJob":{"scope":{"tenantId":tenant,"agentId":agent,"repositoryId":repo,"issueId":issue}}})
+        bindings = checks.scope_bindings({"jobs":jobs})
+        self.assertEqual(len({b["reader"] for b in bindings}), 3)
+        self.assertEqual(len({b["user_id"] for b in bindings}), 3)
+
 class StrictGateTests(unittest.TestCase):
     def test_explicit_production_socket_and_scope_role_parameters(self):
         import types

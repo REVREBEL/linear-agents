@@ -81,13 +81,20 @@ export function createVerifiedMemoryBridge({host,enabled=false,logger=console,ti
              typeof entry.content!=="string"||typeof entry.sourcePath!=="string"||
              !Number.isSafeInteger(entry.revision)||typeof entry.expiresAt!=="string"||
              typeof entry.digest!=="string") {metric("denied");return "";}
-          const canonical={...entry,scope};
+          const sourceScope=entry.sourceScope||scope;
+          if(![sourceScope.tenantId,sourceScope.agentId,sourceScope.repositoryId,sourceScope.issueId]
+              .every(x=>typeof x==="string"&&x.length>0&&x.length<=512)||
+             sourceScope.tenantId!==tenantId||sourceScope.repositoryId!==repositoryId) {
+            metric("denied");return "";
+          }
+          const canonical={...entry,scope:sourceScope};
           const current=recallDigest(canonical);
           if(current!==entry.digest){metric("denied");return "";}
           digests.add(current);
         }
-        const checked=verifiedRecallEnvelope({hits:result.entries.map(e=>({...e,scope}))},{
-          scope,trustedDigests:digests,now:Date.now()});
+        const checked=verifiedRecallEnvelope({hits:result.entries.map(e=>({
+          ...e,scope:e.sourceScope||scope}))},{
+          scope,trustedDigests:digests,now:Date.now(),repositoryWide:true});
         if(checked.entries.length!==result.entries.length||checked.entries.length===0){
           metric("denied");return "";
         }

@@ -73,16 +73,23 @@ REVOKE ALL ON SCHEMA bridge_memory_auth FROM PUBLIC;
 CREATE TABLE bridge_memory_auth.scope_login (
  login_name name PRIMARY KEY,
  user_id text NOT NULL CHECK(user_id ~ '^[0-9a-f]{64}$'),
- agent_id text NOT NULL CHECK(agent_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
+ agent_id text CHECK(agent_id ~ '^[A-Za-z0-9._:-]{1,128}$'),
  kind text NOT NULL CHECK(kind IN ('reader','writer')),
- UNIQUE(user_id,agent_id,kind)
+ CHECK ((kind='reader' AND agent_id IS NULL) OR (kind='writer' AND agent_id IS NOT NULL)),
+ UNIQUE NULLS NOT DISTINCT(user_id,agent_id,kind)
 );
 REVOKE ALL ON bridge_memory_auth.scope_login FROM PUBLIC;
 CREATE FUNCTION bridge_memory_auth.matches_scope(u text,a text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog
 AS $$ SELECT EXISTS(SELECT 1 FROM bridge_memory_auth.scope_login m
- WHERE m.login_name=session_user AND m.user_id=u AND m.agent_id=a) $$;
+ WHERE m.login_name=session_user AND m.user_id=u AND m.agent_id=a AND m.kind='writer') $$;
 REVOKE ALL ON FUNCTION bridge_memory_auth.matches_scope(text,text) FROM PUBLIC;
+CREATE FUNCTION bridge_memory_auth.matches_read_scope(u text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog
+AS $$ SELECT EXISTS(SELECT 1 FROM bridge_memory_auth.scope_login m
+ WHERE m.login_name=session_user AND m.user_id=u) $$;
+REVOKE ALL ON FUNCTION bridge_memory_auth.matches_read_scope(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bridge_memory_auth.matches_read_scope(text) TO bridge_memory_reader,bridge_memory_writer;
 GRANT USAGE ON SCHEMA bridge_memory_auth,memu TO bridge_memory_reader,bridge_memory_writer;
 GRANT EXECUTE ON FUNCTION bridge_memory_auth.matches_scope(text,text) TO bridge_memory_reader,bridge_memory_writer;
 GRANT SELECT ON memu.recall_files,memu.recall_file_segments TO bridge_memory_reader,bridge_memory_writer;
@@ -94,14 +101,14 @@ ALTER TABLE memu.recall_files FORCE ROW LEVEL SECURITY;
 ALTER TABLE memu.recall_file_segments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE memu.recall_file_segments FORCE ROW LEVEL SECURITY;
 CREATE POLICY bridge_file_select ON memu.recall_files FOR SELECT TO bridge_memory_reader,bridge_memory_writer
- USING (track='memory' AND name ~ '^bridge-[0-9a-f]{64}$' AND bridge_memory_auth.matches_scope(user_id,agent_id));
+ USING (track='memory' AND name ~ '^bridge-[0-9a-f]{64}$' AND bridge_memory_auth.matches_read_scope(user_id));
 CREATE POLICY bridge_file_insert ON memu.recall_files FOR INSERT TO bridge_memory_writer
  WITH CHECK (track='memory' AND name ~ '^bridge-[0-9a-f]{64}$' AND bridge_memory_auth.matches_scope(user_id,agent_id));
 CREATE POLICY bridge_file_update ON memu.recall_files FOR UPDATE TO bridge_memory_writer
  USING (track='memory' AND name ~ '^bridge-[0-9a-f]{64}$' AND bridge_memory_auth.matches_scope(user_id,agent_id))
  WITH CHECK (track='memory' AND name ~ '^bridge-[0-9a-f]{64}$' AND bridge_memory_auth.matches_scope(user_id,agent_id));
 CREATE POLICY bridge_segment_select ON memu.recall_file_segments FOR SELECT TO bridge_memory_reader,bridge_memory_writer
- USING (track='memory' AND bridge_memory_auth.matches_scope(user_id,agent_id)
+ USING (track='memory' AND bridge_memory_auth.matches_read_scope(user_id)
  AND EXISTS (SELECT 1 FROM memu.recall_files f WHERE f.id=recall_file_id
  AND f.user_id=recall_file_segments.user_id AND f.agent_id=recall_file_segments.agent_id AND f.track=recall_file_segments.track));
 CREATE POLICY bridge_segment_insert ON memu.recall_file_segments FOR INSERT TO bridge_memory_writer

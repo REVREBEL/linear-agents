@@ -30,7 +30,7 @@ def preflight(conn, role, db, identity, op):
         cur.execute("""
         SELECT current_database() AS database_name, session_user AS login_name,
           current_user AS effective_role, inet_server_addr() IS NULL AS local_socket,
-          bridge_memory_auth.matches_scope(%s,%s) AS scope_matches,
+          CASE WHEN %s THEN bridge_memory_auth.matches_scope(%s,%s) ELSE bridge_memory_auth.matches_read_scope(%s) END AS scope_matches,
           NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication) AS unprivileged,
           (SELECT count(*)=2 AND bool_and(c.relrowsecurity AND c.relforcerowsecurity
              AND c.relowner<>r.oid AND NOT pg_has_role(r.oid,c.relowner,'MEMBER'))
@@ -52,7 +52,7 @@ def preflight(conn, role, db, identity, op):
             AND (m.roleid<>CASE WHEN %s THEN 'bridge_memory_writer'::regrole::oid ELSE 'bridge_memory_reader'::regrole::oid END
             OR m.admin_option OR m.set_option OR NOT m.inherit_option)) AS exclusive_safe_membership
         FROM pg_roles r WHERE r.rolname=session_user
-        """, (identity["user_id"], identity["agent_id"], writer))
+        """, (writer, identity["user_id"], identity["agent_id"], identity["user_id"], writer))
         actual = cur.fetchone()
     # Reader/writer membership are mutually exclusive; the final membership
     # safety predicate must be true for BOTH operations.
@@ -68,12 +68,12 @@ def preflight(conn, role, db, identity, op):
     })
 
 
-def read_rows(conn, identity, names):
+def read_rows(conn, identity, names, writer=False):
     with conn.cursor() as cur:
         cur.execute("""
-        SELECT f.name,f.content,f.description
+        SELECT f.name,f.content,f.description,f.agent_id
         FROM memu.recall_files f
-        WHERE f.name=ANY(%s) AND f.user_id=%s AND f.agent_id=%s
+        WHERE f.name=ANY(%s) AND f.user_id=%s AND (NOT %s OR f.agent_id=%s)
         AND f.track='memory' AND octet_length(f.content)<=2400
         AND public.vector_dims(f.embedding)=768
         AND (SELECT count(*) FROM memu.recall_file_segments s
@@ -83,8 +83,8 @@ def read_rows(conn, identity, names):
           AND s.agent_id=f.agent_id AND s.track=f.track
           AND s.text=f.content AND public.vector_dims(s.embedding)=768)
         ORDER BY f.updated_at DESC,f.name LIMIT 100
-        """, (names, identity["user_id"], identity["agent_id"]))
-        return [dict(zip(("name","content","description"), row)) for row in cur.fetchall()]
+        """, (names, identity["user_id"], writer, identity["agent_id"]))
+        return [dict(zip(("name","content","description","agent_id"), row)) for row in cur.fetchall()]
 
 
 async def main():
@@ -142,7 +142,7 @@ async def main():
         # Confirm persisted exact bytes and the complete native segment, not
         # merely the CLI result. Any uncertainty is handled by the journal.
         preflight(conn,role,db,identity,op)
-        require(read_rows(conn,identity,[f["name"]])==[{k:f[k] for k in ("name","content","description")}])
+        require(read_rows(conn,identity,[f["name"]],writer=True)==[{**{k:f[k] for k in ("name","content","description")}, "agent_id":identity["agent_id"]}])
         return {"recall_files":[{k:f[k] for k in ("name","content","description","track")}],"resources":[]}
 
 

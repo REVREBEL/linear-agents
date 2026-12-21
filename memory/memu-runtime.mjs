@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const MEMU_INSTALLED_BINARY = "/opt/agents/memu/.venv/bin/memu";
+export const MEMU_INSTALLED_BINARY = "/opt/services/memu/.venv/bin/memu";
 export const MEMU_HOST_CONFIG = "/home/bridge/.memu/config.env";
 const MAX_BYTES = 8192;
 const ALLOWED_KEYS = new Set([

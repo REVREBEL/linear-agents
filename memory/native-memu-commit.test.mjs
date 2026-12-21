@@ -38,12 +38,12 @@ test("native CLI runs only with disposable SQLite and bounded environment",async
     let calls=0;
     const result=await commitMemuInDisposableDatabase(payload,{
       databasePath,configPath:"/home/bridge/.memu/config.env",
-      runtimeLoader:async()=>({binary:"/opt/agents/memu/.venv/bin/memu",env:{
+      runtimeLoader:async()=>({binary:"/opt/services/memu/.venv/bin/memu",env:{
         MEMU_DB:"postgresql://production-untrusted",MEMU_API_KEY:"hidden",
         MEMU_BASE_URL:"http://127.0.0.1:11434/v1" }}),
       spawnImpl:stubSpawn((binary,args,opts)=>{
         calls++;
-        assert.equal(binary,"/opt/agents/memu/.venv/bin/memu");
+        assert.equal(binary,"/opt/services/memu/.venv/bin/memu");
         assert.deepEqual(args,["commit","-","--json"]);
         assert.equal(opts.shell,false);
         assert.equal(opts.env.MEMU_DB,databasePath);
@@ -70,7 +70,7 @@ test("native adapter rejects production DB paths and oversized unsafe input befo
 test("CLI spawn failure is redacted and cannot reveal secrets",async()=>{
   await fixture(async databasePath=>{
     await assert.rejects(commitMemuInDisposableDatabase(payload,{
-      databasePath,runtimeLoader:async()=>({binary:"/opt/agents/memu/.venv/bin/memu",
+      databasePath,runtimeLoader:async()=>({binary:"/opt/services/memu/.venv/bin/memu",
         env:{MEMU_API_KEY:"sensitive-api-secret"}}),
       spawnImpl:()=>{throw Error("sensitive-api-secret");},
     }),error=>!error.message.includes("sensitive") && /failed to spawn/.test(error.message));

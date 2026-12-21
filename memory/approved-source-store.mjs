@@ -148,10 +148,13 @@ export function createApprovedSourceStore({ root, key, verifySource, journal } =
         return Object.freeze({ created, receiptId: receipt.id, digest: stored.digest });
       } finally { await fs.unlink(temporary); }
     },
-    async load({ scope, receiptIds, now = Date.now() }) {
+    async load({ scope, receiptIds, repositoryWide = false, now = Date.now() }) {
       await privateRoot(root);
+      if (repositoryWide && receiptIds === undefined) {
+        receiptIds = (await fs.readdir(root)).filter(name => /^[0-9a-f]{64}\.json$/.test(name)).sort().map(name => name.slice(0,64));
+      }
       if (!Number.isFinite(now) || !validScope(scope) || !Array.isArray(receiptIds) ||
-          receiptIds.length > 100 || receiptIds.some(id => !SHA.test(id)))
+          (!repositoryWide && receiptIds.length > 100) || receiptIds.some(id => !SHA.test(id)))
         deny("invalid requested approval scope");
       const approvedSources = new Map(), trustedDigests = new Set();
       for (const id of new Set(receiptIds)) {
@@ -159,8 +162,9 @@ export function createApprovedSourceStore({ root, key, verifySource, journal } =
         try { record = await readRecord(path.join(root, id + ".json")); }
         catch (error) { if (error.code === "ENOENT") continue; throw error; }
         const item = inspect(record, key);
+        if (repositoryWide && (item.scope?.tenantId !== scope.tenantId || item.scope?.repositoryId !== scope.repositoryId || Date.parse(item.expiresAt) <= now)) continue;
         if (item.version !== 2 || item.receiptId !== id ||
-            item.scope == null || SCOPE.some(k => item.scope[k] !== scope[k]) ||
+            item.scope == null || (repositoryWide ? ["tenantId","repositoryId"] : SCOPE).some(k => item.scope[k] !== scope[k]) ||
             typeof item.expiresAt !== "string" ||
             !Number.isFinite(Date.parse(item.expiresAt)) ||
             Date.parse(item.expiresAt) <= now ||
@@ -170,6 +174,7 @@ export function createApprovedSourceStore({ root, key, verifySource, journal } =
         if (await confirmed(item.receipt, item) !== item.commitDigest) deny("commit digest mismatch");
         approvedSources.set(id, item);
         trustedDigests.add(item.digest);
+        if (repositoryWide && approvedSources.size >= 100) break;
       }
       return Object.freeze({ approvedSources, trustedDigests });
     },

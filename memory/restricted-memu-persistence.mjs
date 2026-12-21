@@ -19,7 +19,7 @@ const digest=value=>createHash("sha256").update(JSON.stringify(value)).digest("h
 export function restrictedDbIdentity(scope){
   const {userId,agentId}=nativeScopedIdentity(scope);
   const suffix=digest([userId,agentId]).slice(0,56);
-  return Object.freeze({userId,agentId,reader:"bmr_"+suffix,writer:"bmw_"+suffix});
+  return Object.freeze({userId,agentId,reader:"bmr_"+digest([userId]).slice(0,56),writer:"bmw_"+suffix});
 }
 // Dependency injection is for the isolated path-policy unit test only. The
 // production factory below always uses the actual filesystem.
@@ -115,9 +115,9 @@ function bindPersistence({job,root,invoke}){
          approvedSources.size===0||trustedDigests.size===0||!Number.isFinite(now))throw deny();
       const sources=new Map(),digests=new Set(trustedDigests);
       for(const [receipt,source] of approvedSources){
-        if(!hex.test(receipt)||!isDeepStrictEqual(Object.fromEntries(["tenantId","agentId","repositoryId","issueId"].map(k=>[k,source?.scope?.[k]])),scope)||
+        if(!hex.test(receipt)||!isDeepStrictEqual(Object.fromEntries(["tenantId","repositoryId"].map(k=>[k,source?.scope?.[k]])),{tenantId:scope.tenantId,repositoryId:scope.repositoryId})||
            !digests.has(recallDigest(source))||
-           verifiedRecallEnvelope({hits:[source]},{scope,trustedDigests:digests,now,limit:1}).entries.length!==1)throw deny();
+           verifiedRecallEnvelope({hits:[source]},{scope,trustedDigests:digests,now,limit:1,repositoryWide:true}).entries.length!==1)throw deny();
         sources.set(receipt,structuredClone(source));
       }
       const result=await invoke(roles.reader,{operation:"recall",identity,names:[...sources.keys()].map(r=>"bridge-"+r)});
@@ -128,10 +128,10 @@ function bindPersistence({job,root,invoke}){
         seen.add(row.name);
         const source=sources.get(row.name.slice(7));
         if(!source)throw deny();
-        const description="Verified task learning "+scope.issueId+" "+source.sourceGitSha.slice(0,12)+" "+source.sourcePath+" revision "+source.revision;
-        if(source.content===row.content&&row.description===description)hits.push(source);
+        const description="Verified task learning "+source.scope.issueId+" "+source.sourceGitSha.slice(0,12)+" "+source.sourcePath+" revision "+source.revision;
+        if(source.content===row.content&&row.description===description&&row.agent_id===source.scope.agentId)hits.push(source);
       }
-      return verifiedRecallEnvelope({hits},{scope,trustedDigests:digests,now});
+      return verifiedRecallEnvelope({hits},{scope,trustedDigests:digests,now,repositoryWide:true});
     },
   });
 }
@@ -153,5 +153,5 @@ export async function createDisposableRestrictedMemuPersistence({job,root,socket
   const stat=await fs.lstat(socketRoot),socket=await fs.lstat(path.join(socketRoot,"socket/.s.PGSQL.55441"));
   if(!stat.isDirectory()||stat.uid!==process.getuid()||(stat.mode&0o077)||!socket.isSocket()||socket.uid!==process.getuid())throw deny();
   return bindPersistence({job,root,invoke:(role,request)=>boundedNative({
-    python:"/opt/agents/memu/.venv/bin/python",home:root,host:path.join(socketRoot,"socket"),port:"55441",database:"abr59_m12",role,request})});
+    python:"/opt/services/memu/.venv/bin/python",home:root,host:path.join(socketRoot,"socket"),port:"55441",database:"abr59_m12",role,request})});
 }

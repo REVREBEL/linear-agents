@@ -5,19 +5,19 @@ import {restrictedDbIdentity,createDisposableRestrictedMemuPersistence,trustedPa
 import {nativeScopedIdentity} from "./scoped-postgres-recall.mjs";
 
 const scope={tenantId:"tenant-a",agentId:"agent-a",repositoryId:"Canary/memory",issueId:"CAN-1"};
-test("database login identities bind exactly the four scope dimensions and fit PostgreSQL identifier limits",()=>{
+test("database login identities bind repository readers and agent writers and fit PostgreSQL identifier limits",()=>{
   const roles=restrictedDbIdentity(scope),native=nativeScopedIdentity(scope);
   assert.equal(roles.userId,native.userId);
   assert.equal(roles.agentId,native.agentId);
   const suffix=createHash("sha256").update(JSON.stringify([native.userId,native.agentId])).digest("hex").slice(0,56);
-  assert.equal(roles.reader,"bmr_"+suffix);
+  assert.equal(roles.reader,"bmr_"+createHash("sha256").update(JSON.stringify([native.userId])).digest("hex").slice(0,56));
   assert.equal(roles.writer,"bmw_"+suffix);
   assert.ok(Object.isFrozen(roles));
   assert.deepEqual(restrictedDbIdentity({...scope}),roles);
   for(const field of Object.keys(scope)){
     const other=restrictedDbIdentity({...scope,[field]:scope[field]+"-other"});
-    assert.notEqual(other.reader,roles.reader);
-    assert.notEqual(other.writer,roles.writer);
+    assert.equal(other.reader===roles.reader,["agentId","issueId"].includes(field));
+    assert.equal(other.writer===roles.writer,field==="issueId");
   }
 });
 test("missing, unsafe and oversized scopes fail closed before role name construction",()=>{

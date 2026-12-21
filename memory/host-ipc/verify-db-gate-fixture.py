@@ -40,7 +40,7 @@ assert not check(), "unsafe reader resource access accepted"
 command('REVOKE SELECT ON memu.resources FROM "'+reader+'"')
 assert check(), "gate did not recover after privilege restoration"
 command("INSERT INTO bridge_memory_auth.scope_login VALUES ('unexpected_scope',"
-        "'"+'f'*64+"','unauthorized','reader')")
+        "'"+'f'*64+"',NULL,'reader')")
 assert not check(), "unapproved scope mapping accepted"
 command("DELETE FROM bridge_memory_auth.scope_login WHERE login_name='unexpected_scope'")
 assert check(), "gate did not recover after scope mapping restoration"

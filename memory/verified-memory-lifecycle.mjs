@@ -14,6 +14,7 @@ const SHA=/^[0-9a-f]{40}$/;
 const REPO=/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
 function deny(){return Object.assign(new Error("Verified memory lifecycle denied"),{code:"EVERIFIED_MEMORY_DENIED"});}
 function exactScope(a,b){return KEYS.every(k=>typeof a?.[k]==="string"&&a[k]===b?.[k]);}
+function sameRepositoryScope(a,b){return ["tenantId","repositoryId"].every(k=>typeof a?.[k]==="string"&&a[k]===b?.[k]);}
 function sourceDigest(source){return recallDigest(source);}
 
 /**
@@ -116,11 +117,11 @@ export function createVerifiedMemoryLifecycle({
       if(!exactScope(scope,job.scope))throw deny();
       try{
         const {authority,persistence}=await setup();
-        const approved=await authority.load();
+        const approved=await authority.load({repositoryWide:true});
         if(!approved.approvedSources.size)return {schemaVersion:1,trust:"untrusted-reference-only",
           enabled:true,scope:{...job.scope},entries:[],text:""};
         const result=await persistence.recall(approved);
-        if(!exactScope(result?.scope,job.scope)||result?.trust!=="untrusted-reference-only")throw deny();
+        if(!sameRepositoryScope(result?.scope,job.scope)||result?.trust!=="untrusted-reference-only")throw deny();
         emit("recalled");
         return result;
       }catch{emit("read-denied");throw deny();}

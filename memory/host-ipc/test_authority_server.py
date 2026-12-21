@@ -86,7 +86,7 @@ class AuthorizationTests(unittest.TestCase):
         self.receiver_patch.start()
         self.addCleanup(self.receiver_patch.stop)
 
-    def test_recall_limited_to_exact_pinned_job_and_four_dimensions(self):
+    def test_recall_requires_a_completed_source_and_authenticated_receiver(self):
         work_calls = []
 
         def work(*args):
@@ -95,8 +95,9 @@ class AuthorizationTests(unittest.TestCase):
         request = {"op": "recall", "tenantId": "workspace", "agentId": "qwen",
                    "repositoryRoot": "/opt/services/agent-bridge", "issueId": ISSUE,
                    "jobKey": "qwen:delivery-id"}
-        self.assertTrue(server.dispatch(request, self.config, worker=work,
-                                         manifest_digest="a"*64)["ok"])
+        with patch.object(server.intent, "read", return_value={"state":"completed"}):
+            self.assertTrue(server.dispatch(request, self.config, worker=work,
+                                             manifest_digest="a"*64)["ok"])
         self.assertEqual(work_calls, [("recall", "qwen:delivery-id", 8, "a"*64)])
         for k, v in [("tenantId", "other"), ("agentId", "other"),
                      ("repositoryRoot", "/opt/services/agent-bridge/other"), ("issueId", "ABR-60"),
@@ -150,33 +151,40 @@ class AuthorizationTests(unittest.TestCase):
                                     worker=verified_worker, manifest_digest="b" * 64)
         self.assertEqual(len(calls), 1)
 
-    def test_followon_receiver_requires_real_admission_and_exact_source_scope(self):
-        request = {"op":"recall", "tenantId":"workspace", "agentId":"qwen",
-                   "repositoryRoot":"/opt/services/agent-bridge", "issueId": ISSUE,
-                   "jobKey":"qwen:second-session"}
+    def test_followon_receiver_can_read_same_repository_across_agents_and_issues(self):
+        request = {"op":"recall", "tenantId":"workspace", "agentId":"gemini",
+                   "repositoryRoot":"/opt/services/agent-bridge", "issueId":"ABR-371",
+                   "jobKey":"gemini:new-delivery"}
         called=[]
-        with patch.object(server, "admitted_receiver",
-                          side_effect=lambda config,key,scope:
-                          key=="qwen:second-session" and
-                          scope==self.config["jobs"][0]["trustedJob"]["scope"]):
+        with patch.object(server, "admitted_receiver", return_value=True), \
+             patch.object(server.intent, "read", return_value={"state":"completed"}):
             result=server.dispatch(request,self.config,
                 worker=lambda *args: called.append(args) or
                   {"trust":"untrusted-reference-only","entries":[{"sourcePath":"pinned"}]},
                 manifest_digest="c"*64)
         self.assertTrue(result["ok"])
-        self.assertEqual(called,[("recall","qwen:delivery-id",8,"c"*64)])
-        with patch.object(server, "admitted_receiver",return_value=False):
-            with self.assertRaises(server.Refused):
-                server.dispatch(request,self.config,
-                    worker=lambda *args: self.fail("unadmitted receiver must not reach worker"),
-                    manifest_digest="c"*64)
-        for name,value in (("agentId","other"),("tenantId","other"),
-                           ("issueId","ABR-60"),("repositoryRoot","/tmp/foreign")):
-            with self.subTest(name=name),patch.object(server,"admitted_receiver",return_value=True):
+        self.assertEqual(called, [("recall","qwen:delivery-id",8,"c"*64)])
+
+        # Agent and issue are provenance, not repository read boundaries.
+        for name,value in (("agentId","other-agent"),("issueId","ABR-60")):
+            with self.subTest(name=name), patch.object(server,"admitted_receiver",return_value=True), \
+                 patch.object(server.intent,"read",return_value={"state":"completed"}):
+                self.assertTrue(server.dispatch({**request,name:value},self.config,
+                    worker=lambda *args:{"trust":"untrusted-reference-only","entries":[]},manifest_digest="c"*64)["ok"])
+
+        # Tenant and repository boundaries remain strict.
+        for name,value in (("tenantId","other-tenant"),("repositoryRoot","/tmp/foreign")):
+            with self.subTest(name=name), patch.object(server,"admitted_receiver",return_value=True):
                 with self.assertRaises(server.Refused):
                     server.dispatch({**request,name:value},self.config,
-                        worker=lambda *args:self.fail("foreign scope reached worker"),
+                        worker=lambda *args:self.fail("foreign repository reached worker"),
                         manifest_digest="c"*64)
+
+        with patch.object(server,"admitted_receiver",return_value=False):
+            with self.assertRaises(server.Refused):
+                server.dispatch(request,self.config,
+                    worker=lambda *args:self.fail("unadmitted receiver reached worker"),
+                    manifest_digest="c"*64)
 
 
     def test_reviewer_recall_requires_distinct_receiver_and_completed_source_intent(self):
@@ -198,7 +206,7 @@ class AuthorizationTests(unittest.TestCase):
             with patch.object(server.intent,"read",return_value={"state":"completed"}):
                 with self.assertRaises(server.Refused):
                     server.dispatch({**request,"jobKey":source},config,worker=lambda *args:self.fail("same source"),manifest_digest="a"*64)
-                result=server.dispatch(request,config,worker=lambda *args:calls.append(args) or {},manifest_digest="a"*64)
+                result=server.dispatch(request,config,worker=lambda *args:calls.append(args) or {"trust":"untrusted-reference-only","entries":[]},manifest_digest="a"*64)
                 self.assertTrue(result["ok"])
         self.assertEqual(calls,[("recall",source,8,"a"*64)])
         del config["reviewer"]
