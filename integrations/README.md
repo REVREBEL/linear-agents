@@ -222,5 +222,7 @@ The GitHub review destination resolver accepts the explicit
 `codeReview: {provider:"chatgpt", conversationMode:"inbox", autoSend:false}`
 configuration only for inbox consumers. It requires the existing mapped
 repository and returns its project IDs with no browser URL. Legacy
-conversation routing and ambiguity refusal are unchanged. The human
+conversation routing and ambiguity refusal are unchanged for feature-off
+consumers. Strict inbox-only mode excludes every legacy conversation route.
+The legacy compatibility module re-exports the inbox role predicate. The human
 reviewer's provider proof and memory integration remain Bridge-owned.

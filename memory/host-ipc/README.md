@@ -132,7 +132,8 @@ An optional root-manifest `reviewer` object pins exactly `linearUserId` and
 validated in the existing runtime review inbox, not the CLI job ledger.
 Both Python IPC and the sealed Node worker require the reviewed state,
 same pinned principal, four-part scope, mapped repository root, exact PR
-number and SHA, and a published reviewer receipt after admission. The root
+number and SHA, original issue pin, distinct outcome-specific proof digest,
+and a published reviewer receipt strictly after admission with exact timestamps. The root
 worker still independently checks actual PR merge, permitted reviewer, CI,
 Linear completion, source bytes, signed approval and restricted native
 persistence. A receiver must be a distinct fresh claimed review in the

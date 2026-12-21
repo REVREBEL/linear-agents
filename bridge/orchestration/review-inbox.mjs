@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
-import { claimDigest, reviewSessionKey, UUID } from "./review-session-proof.mjs";
+import { claimDigest, reviewSessionKey, UUID, outcomeDigest } from "./review-session-proof.mjs";
 import { githubReviewChangeKey, buildGithubReviewPrompt } from "../../integrations/github-events.mjs";
 
 // A pending review belongs to the ChatGPT *user* review queue, never the
@@ -60,7 +60,7 @@ export function createReviewInbox(jobsDir) {
   }
   return {
     get,
-    async enqueue(event, { source, destination }) {
+    async enqueue(event, { source, destination, originalIssueId = null }) {
       const reviewId = githubReviewChangeKey(event);
       if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(event.repository || "") ||
           !Number.isSafeInteger(event.number) || event.number < 1 ||
@@ -73,6 +73,7 @@ export function createReviewInbox(jobsDir) {
         revisionUrl: event.commentUrl || null,
         reason: event.event === "issue_comment" ? "revision-report" : event.action,
         projectIds: destination.projectIds,
+        ...(UUID.test(originalIssueId || "") ? {originalIssueId} : {}),
         conversationUrl: destination.conversationUrl,
         prompt: buildGithubReviewPrompt(event),
         state: "pending", createdAt: new Date().toISOString(),
@@ -132,17 +133,21 @@ export function createReviewInbox(jobsDir) {
       const issuedAt = Date.now();
       const challenge = { issueId, digest:claimDigest(statement), issuedAt, expiresAt:issuedAt + 600000 };
       const record = await update(reviewId, current => {
-        if (current.state !== "pending") throw Error("Review already claimed");
-        return { ...current, claimChallenge:challenge };
+        if (current.state !== "pending" || (current.originalIssueId && current.originalIssueId !== issueId))
+          throw Error("Review already claimed or original issue mismatch");
+        return { ...current, originalIssueId:issueId, claimChallenge:challenge };
       });
       return record ? { statement, expiresAt:new Date(challenge.expiresAt).toISOString() } : null;
     },
     async claimAuthenticated(reviewId, proof) {
       reviewSessionKey(reviewId);
       return update(reviewId, current => {
+        if (current.state==="claimed" && current.reviewSession &&
+            JSON.stringify(current.reviewSession)===JSON.stringify(proof)) return current;
         const challenge = current.claimChallenge;
         if (current.state !== "pending" || !challenge || Date.now() >= challenge.expiresAt ||
             proof?.challengeDigest !== challenge.digest || proof.scope?.issueId !== challenge.issueId ||
+            proof.scope?.issueId !== current.originalIssueId ||
             proof.jobKey !== reviewSessionKey(reviewId) || proof.scope?.agentId !== "chatgpt" ||
             proof.scope?.repositoryId !== current.repository || !current.projectIds.includes(proof.projectId) ||
             (current.headSha && current.headSha !== proof.headSha))
@@ -159,18 +164,40 @@ export function createReviewInbox(jobsDir) {
         return { ...record, state: "claimed", reviewer, claimedAt: new Date().toISOString() };
       });
     },
-    async finish(reviewId, { status, summary, delivery = null, proofCommentId = null }) {
+    async beginCompletionChallenge(reviewId, body) {
+      const digest=outcomeDigest(body);
+      reviewSessionKey(reviewId);
+      const statement="Bridge reviewer outcome "+reviewId+" "+digest+" "+crypto.randomBytes(32).toString("hex");
+      const issuedAt=Date.now();
+      const challenge={digest:claimDigest(statement),payloadDigest:digest,issuedAt,expiresAt:issuedAt+600000};
+      const record=await update(reviewId,current=>{
+        if(current.state!=="claimed" || !current.reviewSession ||
+           body.proofCommentId!==current.reviewSession.proofCommentId) throw Error("Review claim proof required");
+        return {...current,completionChallenge:challenge};
+      });
+      return record?{statement,expiresAt:new Date(challenge.expiresAt).toISOString()}:null;
+    },
+    async finish(reviewId, { status, summary, delivery = null, proofCommentId = null,
+        githubReviewId = null, completionProof = null }) {
       if (!["reviewed", "blocked"].includes(status) || typeof summary !== "string" ||
           !summary.trim() || summary.length > 4000) throw Error("Invalid review outcome");
       return update(reviewId, record => {
         if (record.state !== "claimed") throw Error("Review must be claimed first");
-        if (record.reviewSession && proofCommentId !== record.reviewSession.proofCommentId)
-          throw Error("Reviewer session proof required");
+        if (record.reviewSession) {
+          const challenge=record.completionChallenge;
+          if (proofCommentId !== record.reviewSession.proofCommentId || !challenge ||
+              Date.now()>=challenge.expiresAt || completionProof?.linearUserId!==record.reviewSession.linearUserId ||
+              !UUID.test(completionProof?.commentId||"") || completionProof.commentId===proofCommentId ||
+              completionProof.challengeDigest!==challenge.digest || completionProof.payloadDigest!==challenge.payloadDigest ||
+              completionProof.payloadDigest!==outcomeDigest({status,summary,githubReviewId}))
+            throw Error("Reviewer completion proof required");
+        }
         if (status === "reviewed" && (!delivery || !Number.isSafeInteger(delivery.githubReviewId) ||
             delivery.githubReviewedCommit !== record.headSha || !delivery.verifiedAt)) {
           throw Error("Published GitHub review evidence required");
         }
-        return { ...record, state: status, summary: summary.trim(),
+        const {completionChallenge,...rest}=record;
+        return { ...rest, ...(completionProof ? {completionProof} : {}), state: status, summary: summary.trim(),
           ...(status === "reviewed" ? { delivery } : {}), reviewedAt: new Date().toISOString() };
       });
     },

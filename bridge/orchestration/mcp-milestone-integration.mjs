@@ -317,7 +317,7 @@ export function createMcpBridgeIntegration({
         verified.checksPassed !== true)
       throw Error('UNVERIFIED_SUBMISSION_OUTCOME');
     const destination = resolveGithubReviewDestination(
-      reviewRoutingConfig, grant.repositoryId, {inboxOnly:true},
+      reviewRoutingConfig, grant.repositoryId, {allowInbox:true},
     );
     if (!destination.ok) throw Error('REVIEW_DESTINATION_UNAVAILABLE');
     // Canonical review inbox: durable dedupe uses repo + PR + action + head.
@@ -328,7 +328,7 @@ export function createMcpBridgeIntegration({
       url: verified.url, headSha: verified.headSha, draft: false,
     });
     const queued = await reviewInbox.enqueue(event, {
-      source: 'chatgpt', destination,
+      source: 'chatgpt', destination, originalIssueId:grant.issueId,
     });
     return Object.freeze({
       state: 'in_review', reviewer: 'chatgpt-user-review',

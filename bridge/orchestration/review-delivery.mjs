@@ -36,7 +36,7 @@ export async function verifyPublishedGithubReview(record, evidence, {
       review.commit_id?.toLowerCase() !== record.headSha.toLowerCase() ||
       (record.reviewSession && (!Number.isFinite(Date.parse(review.submitted_at)) ||
         !Number.isFinite(Date.parse(record.claimedAt)) ||
-        Date.parse(review.submitted_at) < Math.floor(Date.parse(record.claimedAt) / 1000) * 1000)))
+        Date.parse(review.submitted_at) < Date.parse(record.claimedAt))))
     throw Error("No published review by the configured reviewer for this PR head");
   return {
     githubReviewId: reviewId,

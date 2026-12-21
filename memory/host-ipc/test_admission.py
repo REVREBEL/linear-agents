@@ -75,14 +75,16 @@ class AdmissionTests(unittest.TestCase):
         timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat()
         manifest={**self.manifest,"reviewer":{"linearUserId":user,"githubLogin":"reviewer"}}
         task={"reviewId":rid,"role":"chatgpt-user-review","state":"reviewed",
-              "repository":scope["repositoryId"],"reviewer":user,"number":9,
+              "repository":scope["repositoryId"],"originalIssueId":scope["issueId"],"reviewer":user,"number":9,"summary":"verified",
               "prUrl":"https://github.com/"+scope["repositoryId"]+"/pull/9",
               "headSha":"b"*40,"projectIds":[project],"claimedAt":timestamp,
               "reviewSession":{"version":1,"jobKey":key,"linearUserId":user,
                 "proofCommentId":comment,"challengeDigest":"c"*64,"projectId":project,
                 "scope":scope,"repositoryRoot":str(self.root),"headSha":"b"*40},
               "delivery":{"githubReviewId":8,"githubReviewedCommit":"b"*40,
-                "githubReviewer":"reviewer","verifiedAt":timestamp,"githubSubmittedAt":timestamp}}
+                "githubReviewer":"reviewer","verifiedAt":timestamp,"githubSubmittedAt":timestamp},
+              "completionProof":{"linearUserId":user,"commentId":project,"challengeDigest":"d"*64,
+                "payloadDigest":hashlib.sha256(b'{"status":"reviewed","summary":"verified","githubReviewId":8}').hexdigest()}}
         pin={"jobKey":key,"trustedJob":{"jobId":rid,"scope":scope,"prNumber":9,"headSha":"b"*40}}
         inbox=self.ledger.parent/"github-events/review-inbox"
         inbox.mkdir(parents=True)

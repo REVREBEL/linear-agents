@@ -161,10 +161,19 @@ async function prepareGithubShortcutHandoff(event, source) {
     throw new Error("GitHub PR review dispatch requires CHATGPT_REVIEW_MODE=inbox or legacy shortcuts");
   }
   const config = JSON.parse(await fs.readFile(ROUTING_CONFIG_FILE, "utf8"));
-  const destination = resolveGithubReviewDestination(config, event.repository, {inboxOnly:process.env.CHATGPT_REVIEW_MODE === "inbox"});
+  const destination = resolveGithubReviewDestination(config, event.repository, {inboxOnly:process.env.CHATGPT_REVIEW_MEMORY_ENABLED === "true"});
   if (!destination.ok) throw new Error(destination.error);
   if (process.env.CHATGPT_REVIEW_MODE === "inbox") {
-    const stored = await reviewInbox.enqueue(event, { source, destination });
+    let originalIssueId=null;
+    if (reviewerMemoryEnabled) {
+      // The Linear attachment may not have arrived when GitHub opens the PR.
+      // Queue for review, but never grant a memory claim without a unique
+      // provider-confirmed issue binding; the challenge route rechecks it.
+      try {originalIssueId=await reviewerProof.resolveIssue({...event,prUrl:event.url,
+        projectIds:destination.projectIds});}
+      catch {console.warn("[verified memory] review-issue-unresolved");}
+    }
+    const stored = await reviewInbox.enqueue(event, { source, destination, originalIssueId });
     let notification = null;
     if (process.env.CHATGPT_REVIEW_NOTIFY_MODE === "linear-user") {
       notification = await notifyLinearReview(stored.record, {
@@ -174,7 +183,7 @@ async function prepareGithubShortcutHandoff(event, source) {
       });
     }
     let reviewMessageAttempted = false;
-    if (destination.conversationUrl && process.env.CHATGPT_REVIEW_SEND_MODE === "mac-ssh") {
+    if (!reviewerMemoryEnabled && destination.conversationUrl && process.env.CHATGPT_REVIEW_SEND_MODE === "mac-ssh") {
       const claim = await reviewInbox.beginMessageHandoff(stored.record.reviewId);
       if (claim.started) {
         try {
@@ -423,6 +432,7 @@ if (reviewerMemoryEnabled && (!verifiedMemory.enabled || reviewEnv.CHATGPT_REVIE
 const reviewerProof = reviewerMemoryEnabled ? createReviewSessionProof({
   linearApiKey:LINEAR_API_KEY, githubToken:reviewEnv.CHATGPT_REVIEW_GITHUB_TOKEN,
   reviewerUserId:reviewEnv.CHATGPT_REVIEW_LINEAR_USER_ID, projectsRoot:PROJECTS_ROOT,
+  linuxProjectsRoot:process.env.LINUX_PROJECTS_ROOT,
   loadRouting:async () => JSON.parse(await fs.readFile(ROUTING_CONFIG_FILE, "utf8")),
 }) : null;
 const handleReviewRoute = createReviewRoutes({

@@ -172,5 +172,7 @@ The reviewed `op-service-exec.py` launcher optionally obtains
 canonical 1Password Environment together and passes them in a sealed
 inherited descriptor to the Bridge. Unconfigured installations preserve
 the default-off behavior. Never put the tokens in runtime.env, Git, CLI
-arguments, or a coding agent environment. The human reviewer memory flag
+arguments, or a coding agent environment. The explicit non-secret reviewer
+mode, identity, notification settings and verified-memory enablement flags
+are forwarded from the service environment by the launcher. The human reviewer memory flag
 fails startup if the protected descriptor or required configuration is absent.

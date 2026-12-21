@@ -176,13 +176,20 @@ or treat any automated agent or test fixture as the actual ChatGPT user.
    short learning under `docs/verified-learnings/` routed into the inbox.
    The existing authenticated GET /reviews/pending returns the review ID.
    With the separate bearer, POST /reviews/challenge with reviewId and the
-   original issueId. The actual ChatGPT Linear user posts the returned
+   original issueId (the Bridge must independently resolve exactly one linked issue). The actual ChatGPT Linear user posts the returned
    statement verbatim on that original issue. POST /reviews/claim with
    reviewId, issueId and that commentId. The response must identify the
    pinned user and scope; the first session need not have prior memory.
-5. The actual reviewer publishes a GitHub review on the claimed head and
-   POSTs /reviews/complete with reviewId, proofCommentId, status reviewed,
-   summary and githubReviewId. The independently permitted reviewer and
+   A lost response can be recovered using the identical verified proof
+   before the original challenge expires; no second admission is created.
+5. The actual reviewer publishes a GitHub review on the claimed head
+   strictly after admission (use the next whole second or later).
+   POST /reviews/completion-challenge with reviewId, proofCommentId,
+   status reviewed, summary and githubReviewId. The same human posts
+   the new statement verbatim on the original issue and POSTs
+   /reviews/complete with the same fields and completionCommentId.
+   Blocked outcomes also require a fresh outcome-specific comment.
+   The independently permitted reviewer and
    CI evidence must pass; the PR must merge and the linked issue must
    complete. Pin the source in the root manifest using jobKey
    `chatgpt-review:<reviewId>`, jobId equal to the review ID, the exact

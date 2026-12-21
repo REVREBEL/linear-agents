@@ -48,7 +48,7 @@ def admitted_review(manifest, key, scope, source=None):
         return False
     root = session.get("repositoryRoot")
     if (record.get("role") != "chatgpt-user-review" or record.get("reviewId") != review_id or
-            record.get("repository") != scope["repositoryId"] or record.get("reviewer") != principal.get("linearUserId") or
+            record.get("repository") != scope["repositoryId"] or record.get("originalIssueId") != scope["issueId"] or record.get("reviewer") != principal.get("linearUserId") or
             session.get("version") != 1 or session.get("jobKey") != key or session.get("scope") != scope or
             session.get("linearUserId") != principal.get("linearUserId") or
             not UUID.fullmatch(session.get("proofCommentId", "")) or
@@ -65,6 +65,13 @@ def admitted_review(manifest, key, scope, source=None):
         age = (datetime.datetime.now(datetime.timezone.utc) - claimed_at).total_seconds()
         return record.get("state") == "claimed" and 0 <= age <= 900
     delivery = record.get("delivery") or {}
+    outcome = record.get("completionProof") or {}
+    payload = {"status":"reviewed","summary":record.get("summary"),"githubReviewId":delivery.get("githubReviewId")}
+    digest = hashlib.sha256(json.dumps(payload,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+    if (outcome.get("linearUserId") != principal.get("linearUserId") or
+            not UUID.fullmatch(outcome.get("commentId","")) or outcome["commentId"] == session["proofCommentId"] or
+            not DIGEST.fullmatch(outcome.get("challengeDigest","")) or outcome.get("payloadDigest") != digest):
+        return False
     submitted_at = datetime.datetime.fromisoformat(delivery["githubSubmittedAt"].replace("Z", "+00:00"))
     return (record.get("state") == "reviewed" and source.get("jobId") == review_id and
             source.get("prNumber") == record.get("number") and source.get("headSha") == record["headSha"] and
@@ -72,7 +79,7 @@ def admitted_review(manifest, key, scope, source=None):
             isinstance(delivery.get("githubReviewer"), str) and
             delivery["githubReviewer"].lower() == principal.get("githubLogin", "").lower() and
             type(delivery.get("githubReviewId")) is int and delivery["githubReviewId"] > 0 and
-            bool(delivery.get("verifiedAt")) and submitted_at >= claimed_at.replace(microsecond=0))
+            bool(delivery.get("verifiedAt")) and submitted_at >= claimed_at)
 
 def admitted_job(manifest, record):
     """The root manifest is required but *never* proves a live admission alone."""

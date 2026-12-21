@@ -4,7 +4,7 @@ import { readBody, sendJson } from "../server/http-helpers.mjs";
  * A dedicated handler for the human ChatGPT review inbox. All non-review
  * requests fall through to the existing main bridge router.
  */
-export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, safeTokenEqual, reviewerProof = null, loadVerifiedMemoryReference = null, env = process.env }) {
+export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, safeTokenEqual, reviewerProof = null, loadVerifiedMemoryReference = null, logger = console, env = process.env }) {
   async function handleReview(request, response, url) {
       if (env.CHATGPT_REVIEW_MODE !== "inbox") {
         return sendJson(response, 404, { ok: false, error: "Review inbox disabled" });
@@ -26,7 +26,11 @@ export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, s
       if (requireProof && request.method === "POST" && url.pathname === "/reviews/challenge") {
         try {
           const body = JSON.parse(await readBody(request));
-          const challenge = await reviewInbox.beginChallenge(body.reviewId, body.issueId);
+          const pending=await reviewInbox.get(body.reviewId);
+          if(!pending) return sendJson(response,404,{ok:false,error:"Review task not found"});
+          const originalIssueId=await reviewerProof.resolveIssue(pending);
+          if(body.issueId!==originalIssueId) return sendJson(response,409,{ok:false,error:"Original review issue mismatch"});
+          const challenge = await reviewInbox.beginChallenge(body.reviewId, originalIssueId);
           return sendJson(response, challenge ? 200 : 404, {ok:!!challenge,challenge});
         } catch { return sendJson(response, 409, {ok:false,error:"Review challenge denied"}); }
       }
@@ -47,11 +51,18 @@ export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, s
           try { reference = await loadVerifiedMemoryReference({
             tenantId:scope.tenantId, agentId:scope.agentId, issueId:scope.issueId,
             repositoryRoot:record.reviewSession.repositoryRoot, jobKey:record.reviewSession.jobKey,
-          }) || null; } catch { /* no recall on authority failure */ }
+          }) || null; } catch { logger.warn?.("[verified memory] reviewer-recall-unavailable"); }
           return sendJson(response, 200, {ok:true,record,verifiedMemoryReference:reference});
         }
         const record = await reviewInbox.claim(body.reviewId, body.reviewer);
         return sendJson(response, record ? 200 : 404, { ok: Boolean(record), record });
+      }
+      if (requireProof && request.method==="POST" && url.pathname==="/reviews/completion-challenge") {
+        try {
+          const body=JSON.parse(await readBody(request));
+          const challenge=await reviewInbox.beginCompletionChallenge(body.reviewId,body);
+          return sendJson(response,challenge?200:404,{ok:!!challenge,challenge});
+        } catch {return sendJson(response,409,{ok:false,error:"Reviewer completion challenge denied"});}
       }
       if (request.method === "POST" && url.pathname === "/reviews/complete") {
         const body = JSON.parse(await readBody(request));
@@ -61,6 +72,11 @@ export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, s
           existing.reviewSession.linearUserId !== reviewerProof.reviewerUserId ||
           body.proofCommentId !== existing.reviewSession.proofCommentId)) {
           return sendJson(response, 403, {ok:false,error:"Reviewer session proof required"});
+        }
+        let completionProof=null;
+        if(requireProof){
+          try {completionProof=await reviewerProof.verifyCompletion(existing,body);}
+          catch {return sendJson(response,403,{ok:false,error:"Authenticated reviewer completion denied"});}
         }
         let delivery = null;
         if (body.status === "reviewed") {
@@ -77,7 +93,7 @@ export function createReviewRoutes({ reviewInbox, verifyPublishedGithubReview, s
             return sendJson(response, 409, { ok: false, error: error.message });
           }
         }
-        const record = await reviewInbox.finish(body.reviewId, { ...body, delivery });
+        const record = await reviewInbox.finish(body.reviewId, { ...body, delivery, completionProof });
         return sendJson(response, record ? 200 : 404, { ok: Boolean(record), record });
       }
       return sendJson(response, 405, { ok: false, error: "Unsupported review operation" });

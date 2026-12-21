@@ -102,3 +102,10 @@ checkpoint if any threads are unresolved. It never grants review approval,
 resolves a comment, merges code, or changes repository permissions.
 Contributors and coding agents must act on the findings as described in the
 root `AGENTS.md`.
+
+## ABR-135 — reviewer admission regression coverage
+
+M14 CI now runs the full Bridge regression suite, including the canonical
+reviewer path and legacy module compatibility, as well as the credential
+launcher regression. Provider responses and identity are fixtures; deployment
+and successive real ChatGPT reviewer recall require separate live acceptance.

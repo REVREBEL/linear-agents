@@ -102,4 +102,6 @@ GitHub login, and isolated reviewer credentials. In production the reviewed
 descriptor; the server consumes it before handling requests and never
 passes the tokens to coding children. Explicit inbox-only code-review
 routing needs no conversation URL and never starts browser handoff. The
-coding role and historic review modes remain independent.
+coding role and historic review modes remain independent. When reviewer
+memory is enabled, legacy browser routes are strictly excluded; managed
+inbox consumers can still support the feature-off legacy route.

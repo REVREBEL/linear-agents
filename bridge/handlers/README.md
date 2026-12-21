@@ -111,9 +111,13 @@ is necessary but not sufficient. For a specific pending review, POST
 configured human ChatGPT account posts the exact returned statement on that
 issue, then POSTs `/reviews/claim` with review ID, issue UUID and comment UUID.
 The Bridge independently checks author, one-time statement, expiry, project,
-tenant, exact attached PR and current GitHub head. Caller-supplied actor and
+tenant, a unique provider-resolved original issue, exact attached PR and current GitHub head. Caller-supplied actor and
 scope fields are ignored. A claimed review is durable before optional signed
 recall; the response includes only a lower-trust reference or null. A
-completion must name the matching proof comment and a published current-head
-GitHub review submitted after admission. The legacy feature-off route does
+completion must name the matching proof comment and independently verified
+fresh outcome-specific Linear comment from that same human, obtained through
+`/reviews/completion-challenge`. A reviewed outcome also requires a published
+current-head GitHub review submitted after admission. A response-loss retry
+requires the identical claim proof before its original expiry; recall
+outages log a sanitized warning without discarding the durable claim. The legacy feature-off route does
 not acquire memory authority. No coding agent or browser is launched.

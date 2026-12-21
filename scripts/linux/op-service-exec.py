@@ -106,6 +106,13 @@ def main():
     if service == 'agent-bridge':
         # Optional reviewer-only credentials from the canonical environment.
         # Keep them out of every child environment and pass once by sealed FD.
+        reviewer_settings = (
+            'CHATGPT_REVIEW_MODE', 'CHATGPT_REVIEW_MEMORY_ENABLED',
+            'CHATGPT_REVIEW_LINEAR_USER_ID', 'CHATGPT_REVIEW_GITHUB_LOGIN',
+            'CHATGPT_REVIEW_NOTIFY_MODE', 'CHATGPT_REVIEW_LINEAR_TEAM_ID',
+            'BRIDGE_VERIFIED_MEMORY_ENABLED',
+        )
+        env.update((key, os.environ[key]) for key in reviewer_settings if key in os.environ)
         review_keys = ('CHATGPT_REVIEW_INBOX_TOKEN', 'CHATGPT_REVIEW_GITHUB_TOKEN')
         reviewer_secrets = {key: os.environ[key] for key in review_keys if os.environ.get(key)}
         if len(reviewer_secrets) == len(review_keys):

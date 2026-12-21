@@ -24,9 +24,11 @@ async function admittedReview(config,job,key,read){
   const match=REVIEW_KEY.exec(key), principal=config.reviewer;
   if(!match||!principal||job.jobId!==match[1])return false;
   const record=await read(path.join(path.dirname(LEDGER),"github-events","review-inbox",match[1]+".json"));
-  const session=record?.reviewSession,scope=job.scope,delivery=record?.delivery;
+  const session=record?.reviewSession,scope=job.scope,delivery=record?.delivery,outcome=record?.completionProof;
+  const digest=createHash("sha256").update(JSON.stringify({status:"reviewed",summary:record?.summary,
+    githubReviewId:delivery?.githubReviewId})).digest("hex");
   return !!session&&record.role==="chatgpt-user-review"&&record.reviewId===match[1]&&
-    record.state==="reviewed"&&record.repository===scope.repositoryId&&record.reviewer===principal.linearUserId&&
+    record.state==="reviewed"&&record.repository===scope.repositoryId&&record.originalIssueId===scope.issueId&&record.reviewer===principal.linearUserId&&
     session.version===1&&session.jobKey===key&&session.linearUserId===principal.linearUserId&&
     Object.keys(session.scope||{}).length===4&&Object.keys(scope).every(k=>session.scope?.[k]===scope[k])&&
     UUID.test(session.proofCommentId||"")&&DIGEST.test(session.challengeDigest||"")&&UUID.test(session.projectId||"")&&
@@ -39,8 +41,10 @@ async function admittedReview(config,job,key,read){
     delivery?.githubReviewedCommit===record.headSha&&
     typeof delivery.githubReviewer==="string"&&delivery.githubReviewer.toLowerCase()===principal.githubLogin?.toLowerCase()&&
     Number.isSafeInteger(delivery.githubReviewId)&&delivery.githubReviewId>0&&
-    !!delivery.verifiedAt&&Number.isFinite(Date.parse(record.claimedAt))&&
-    Date.parse(delivery.githubSubmittedAt)>=Math.floor(Date.parse(record.claimedAt)/1000)*1000;
+    !!delivery.verifiedAt&&outcome?.linearUserId===principal.linearUserId&&
+    UUID.test(outcome.commentId||"")&&outcome.commentId!==session.proofCommentId&&
+    DIGEST.test(outcome.challengeDigest||"")&&outcome.payloadDigest===digest&&Number.isFinite(Date.parse(record.claimedAt))&&
+    Date.parse(delivery.githubSubmittedAt)>=Date.parse(record.claimedAt);
 }
 
 export async function admittedCanonicalJob(config,record,{read=jsonFile}={}){
