@@ -516,43 +516,43 @@ The bridge detects an AGY quota-exhaustion event emitted by `linear-agent-bridge
 
 ### ABR-59 — Native memU multi-scope PostgreSQL canary (M10)
 
-The explicit disposable PostgreSQL 18 canary verifies native memU promotion, signed source approvals, five exact-scope persisted recalls, four independent scope-mismatch denials, tamper/duplicate rejection and fresh-process recovery after cluster restart, using local 768-dimensional embeddings. Run it as the bridge user; see [M10 host acceptance](docs/ABR59_MEMU_ISOLATION_CANARY.md). This is application-level scoped retrieval, not production database authorization.
+The explicit disposable PostgreSQL 18 canary verifies native memU promotion, signed source approvals, five exact-scope persisted recalls, four independent scope-mismatch denials, tamper/duplicate rejection and fresh-process recovery after cluster restart, using local 768-dimensional embeddings. Run it as the bridge user; see [M10 host acceptance](docs/issues/ABR59_MEMU_ISOLATION_CANARY.md). This is application-level scoped retrieval, not production database authorization.
 
 ### ABR-59 — Linear completion evidence (M9)
 
-The opt-in, unwired Linear completion adapter requires a host-owned credential provider, a pinned team, a completed issue and an exact attached PR URL, then independently checks that PR against GitHub and rechecks Linear state and attachments. See [M9 contract](docs/ABR59_LINEAR_COMPLETION.md).
+The opt-in, unwired Linear completion adapter requires a host-owned credential provider, a pinned team, a completed issue and an exact attached PR URL, then independently checks that PR against GitHub and rechecks Linear state and attachments. See [M9 contract](docs/issues/ABR59_LINEAR_COMPLETION.md).
 
 ### ABR-59 — GitHub App review-evidence client (M8)
 
-An **unwired** host-side GitHub REST client now supplies the independent merged-PR, same-SHA review/CI and reviewer-permission evidence required by the existing promotion verifier. It takes a trusted installation-token provider, enforces fixed GitHub API routes and bounded complete pagination, and rejects incomplete or failed responses before they can become approval evidence. See [M8 contract](docs/ABR59_GITHUB_REVIEW_CLIENT.md).
+An **unwired** host-side GitHub REST client now supplies the independent merged-PR, same-SHA review/CI and reviewer-permission evidence required by the existing promotion verifier. It takes a trusted installation-token provider, enforces fixed GitHub API routes and bounded complete pagination, and rejects incomplete or failed responses before they can become approval evidence. See [M8 contract](docs/issues/ABR59_GITHUB_REVIEW_CLIENT.md).
 
 ### ABR-59 — Reviewed Git-object source verification (M7)
 
-An **unwired** trusted-source verifier now checks a short learning against the **exact, regular Git blob** at its reviewed commit, under an operator-pinned repository checkout and origin. A real local-Git integration test confirms that only matching tracked source can enter the M6 HMAC approval store; mutable working-tree edits and model-invented paraphrases cannot authorize the same record. See [M7 contract](docs/ABR59_TRUSTED_GIT_SOURCE.md).
+An **unwired** trusted-source verifier now checks a short learning against the **exact, regular Git blob** at its reviewed commit, under an operator-pinned repository checkout and origin. A real local-Git integration test confirms that only matching tracked source can enter the M6 HMAC approval store; mutable working-tree edits and model-invented paraphrases cannot authorize the same record. See [M7 contract](docs/issues/ABR59_TRUSTED_GIT_SOURCE.md).
 
 ### ABR-59 — Durable signed source-approval authority (M6)
 
-An **unwired** approval store now seals independently source-verified learning records only after checking an existing journal proof. A private 0700 directory and 0600 records use atomic publication and an operator-supplied HMAC key. Restart loading verifies the signature, exact tenant/agent/repo/issue and expiry, and produces the trusted receipt mappings/digests required by the M5 reader. This does **not** activate memory injection or make the service a general-purpose signing authority. See [M6 contract](docs/ABR59_APPROVAL_AUTHORITY.md).
+An **unwired** approval store now seals independently source-verified learning records only after checking an existing journal proof. A private 0700 directory and 0600 records use atomic publication and an operator-supplied HMAC key. Restart loading verifies the signature, exact tenant/agent/repo/issue and expiry, and produces the trusted receipt mappings/digests required by the M5 reader. This does **not** activate memory injection or make the service a general-purpose signing authority. See [M6 contract](docs/issues/ABR59_APPROVAL_AUTHORITY.md).
 
 ### ABR-59 — Read-only database-scoped memU recall (M5)
 
-A new **unwired** PostgreSQL reader applies scoped `user_id` and `agent_id` filters to both parent recall files and child segments *before* any content leaves the database, then checks the result against separate approved source material and digests. An isolated synthetic-scope SQL probe passed against live `agent_memory` in read-only mode. This is not database row-level security, automatic prompt injection or a production-ready trusted source loader. See [M5 contract](docs/ABR59_AUTHORIZED_READ.md).
+A new **unwired** PostgreSQL reader applies scoped `user_id` and `agent_id` filters to both parent recall files and child segments *before* any content leaves the database, then checks the result against separate approved source material and digests. An isolated synthetic-scope SQL probe passed against live `agent_memory` in read-only mode. This is not database row-level security, automatic prompt injection or a production-ready trusted source loader. See [M5 contract](docs/issues/ABR59_AUTHORIZED_READ.md).
 
 ### ABR-59 — Verified memU commit executor and disposable canary (M4)
 
-A default-unwired commit executor now requires independently verified source evidence, GitHub same-SHA approval/CI, matching completed Linear issue, and a durable one-shot journal claim before memU `commit`. Uncertain outcomes block automatic replays. The installed memU CLI successfully committed and retrieved a synthetic learning from a disposable SQLite store with local `nomic-embed-text`, without touching the live PostgreSQL memory database. See [M4 contract](docs/ABR59_COMMIT_EXECUTOR.md).
+A default-unwired commit executor now requires independently verified source evidence, GitHub same-SHA approval/CI, matching completed Linear issue, and a durable one-shot journal claim before memU `commit`. Uncertain outcomes block automatic replays. The installed memU CLI successfully committed and retrieved a synthetic learning from a disposable SQLite store with local `nomic-embed-text`, without touching the live PostgreSQL memory database. See [M4 contract](docs/issues/ABR59_COMMIT_EXECUTOR.md).
 
 ### ABR-59 — Durable verified memory-promotion receipts (M3)
 
-A private local journal can record authenticated GitHub-review/CI verification proof with exact tenant/agent/repository/issue and PR SHA keys. Receipts publish atomically, suppress duplicate staging, and can be enumerated after restart. They remain **awaiting executor**, not committed memU memory; the separate, approved actual memU commit path is not yet enabled. See [ABR-59 M3 journal contract](docs/ABR59_PROMOTION_JOURNAL.md).
+A private local journal can record authenticated GitHub-review/CI verification proof with exact tenant/agent/repository/issue and PR SHA keys. Receipts publish atomically, suppress duplicate staging, and can be enumerated after restart. They remain **awaiting executor**, not committed memU memory; the separate, approved actual memU commit path is not yet enabled. See [ABR-59 M3 journal contract](docs/issues/ABR59_PROMOTION_JOURNAL.md).
 
 ### ABR-59 — Scoped and independently digested recall references (M2)
 
-The optional memU retrieval module can now return a bounded provenance-bearing **lower-trust reference envelope** only when the Bridge supplies an independently approved SHA-256 digest set for the exact tenant, agent, repository and issue. Malformed, stale, cross-scope, and known injected/secret-bearing examples fail closed. The task preparation query is derived only from trusted route and issue fields; recalled text remains **withheld from the agent prompt**. See [M2 contract](docs/ABR59_SCOPED_RECALL.md).
+The optional memU retrieval module can now return a bounded provenance-bearing **lower-trust reference envelope** only when the Bridge supplies an independently approved SHA-256 digest set for the exact tenant, agent, repository and issue. Malformed, stale, cross-scope, and known injected/secret-bearing examples fail closed. The task preparation query is derived only from trusted route and issue fields; recalled text remains **withheld from the agent prompt**. See [M2 contract](docs/issues/ABR59_SCOPED_RECALL.md).
 
 ### ABR-59 — Private memU runtime and read-only diagnostics (M1)
 
-The optional memU recall adapter now supports direct execution of the approved absolute CLI using a privately owned, mode-0600 operator config file. A read-only diagnostic verifies the actual memU CLI and scoped PostgreSQL environment without exposing credentials. This is an **opt-in runtime boundary**, not automatic memory injection, approval-gated posting or service activation. Tests are registered in the bridge/reliability suites. See [ABR-59 runtime contract](docs/ABR59_MEMU_RUNTIME.md).
+The optional memU recall adapter now supports direct execution of the approved absolute CLI using a privately owned, mode-0600 operator config file. A read-only diagnostic verifies the actual memU CLI and scoped PostgreSQL environment without exposing credentials. This is an **opt-in runtime boundary**, not automatic memory injection, approval-gated posting or service activation. Tests are registered in the bridge/reliability suites. See [ABR-59 runtime contract](docs/issues/ABR59_MEMU_RUNTIME.md).
 
 ### ABR-93 — Local synthetic memory recall evaluation
 
@@ -560,15 +560,15 @@ The bridge and reliability regression suites include `memory/evaluation/recall-b
 
 ### ABR-92 — Trusted memU promotion verification (M1)
 
-The bridge and reliability regression suites now include `memory/promotion-verification.test.mjs`. The read-only prerequisite verifies a merged GitHub PR's exact 40-hex HEAD SHA, current authorized reviewer approval and latest passing required checks from trusted CI apps through a Bridge-owned client. The legacy `scripts/memu-promote.mjs` standalone path rejects untrusted JSON claims and does **not** invoke the unsupported core memU `memorize prepare` command. No durable evolution, commit, production activation or memory-writing adapter is included. See [ABR-92 verifier](docs/ABR92_PROMOTION_GATE.md).
+The bridge and reliability regression suites now include `memory/promotion-verification.test.mjs`. The read-only prerequisite verifies a merged GitHub PR's exact 40-hex HEAD SHA, current authorized reviewer approval and latest passing required checks from trusted CI apps through a Bridge-owned client. The legacy `scripts/memu-promote.mjs` standalone path rejects untrusted JSON claims and does **not** invoke the unsupported core memU `memorize prepare` command. No durable evolution, commit, production activation or memory-writing adapter is included. See [ABR-92 verifier](docs/issues/ABR92_PROMOTION_GATE.md).
 
 ### Scoped Factory Brain references (ABR-91 M1)
 
-The local task-preparation path optionally loads a private, read-only Factory Brain snapshot for the exact tenant, agent and repository when an operator pins its approved SHA256 digest. Bounded reference data never overrides Git-owned instructions, authorizes work, or edits memory. Without an approved digest, admission remains unchanged. `memory/factory-brain.test.mjs` is registered in bridge and reliability suites; see [ABR-91 Factory Brain contract](docs/ABR91_FACTORY_BRAIN.md). This is an offline implementation, **not** a production rollout, MCP integration, or PostgreSQL migration.
+The local task-preparation path optionally loads a private, read-only Factory Brain snapshot for the exact tenant, agent and repository when an operator pins its approved SHA256 digest. Bounded reference data never overrides Git-owned instructions, authorizes work, or edits memory. Without an approved digest, admission remains unchanged. `memory/factory-brain.test.mjs` is registered in bridge and reliability suites; see [ABR-91 Factory Brain contract](docs/issues/ABR91_FACTORY_BRAIN.md). This is an offline implementation, **not** a production rollout, MCP integration, or PostgreSQL migration.
 
 ### Scoped checkpoint recovery
 
-The bridge and reliability test suites include `memory/verified-recovery.test.mjs`, covering scoped local task recovery, expired records and ownership changes. See [checkpoint recovery](docs/ABR90_M1_CHECKPOINT_RECOVERY.md) for the M1 boundary and follow-up gates.
+The bridge and reliability test suites include `memory/verified-recovery.test.mjs`, covering scoped local task recovery, expired records and ownership changes. See [checkpoint recovery](docs/issues/ABR90_M1_CHECKPOINT_RECOVERY.md) for the M1 boundary and follow-up gates.
 
 ## ABR-95 — MCP OAuth resource and versioned protocol fixture
 
@@ -592,44 +592,44 @@ The [ABR-99 integration contract](docs/audits/mcp/BRIDGE_INTEGRATION.md) binds B
 
 ### ABR-59 — Host memory authority (M11)
 
-The unwired host authority pins job identity and review policy, checks confirmed native commit markers, and loads operator-controlled signing keys and read-only GitHub/Linear evidence. Live credential verification and production activation remain outstanding. See [M11 authority contract](docs/ABR59_HOST_MEMORY_AUTHORITY.md).
+The unwired host authority pins job identity and review policy, checks confirmed native commit markers, and loads operator-controlled signing keys and read-only GitHub/Linear evidence. Live credential verification and production activation remain outstanding. See [M11 authority contract](docs/issues/ABR59_HOST_MEMORY_AUTHORITY.md).
 
-The M11 Linear provider now manages its own read-only client-credentials access-token lifecycle in the operator-owned authority directory, with automatic demand-driven renewal, bounded unauthorized-response recovery and pinned identity checks. Provision the client ID and secret rather than a manual access token. See [M11 OAuth setup](docs/ABR59_HOST_MEMORY_AUTHORITY.md).
+The M11 Linear provider now manages its own read-only client-credentials access-token lifecycle in the operator-owned authority directory, with automatic demand-driven renewal, bounded unauthorized-response recovery and pinned identity checks. Provision the client ID and secret rather than a manual access token. See [M11 OAuth setup](docs/issues/ABR59_HOST_MEMORY_AUTHORITY.md).
 
 
 ## ABR-17 M1 — Durable submission coordinator
 
-The [submission coordinator milestone](docs/ABR17_SUBMISSION_COORDINATOR.md) provides a disabled-by-default, trusted-adapter state machine and durable effect journal. Runner ingress, credential brokerage, actual publication adapters and deployment are separate gates.
+The [submission coordinator milestone](docs/issues/ABR17_SUBMISSION_COORDINATOR.md) provides a disabled-by-default, trusted-adapter state machine and durable effect journal. Runner ingress, credential brokerage, actual publication adapters and deployment are separate gates.
 
 ## ABR-17 M2 — Private submission transport and Git verification
 
-[Submission contract](docs/ABR17_SUBMISSION_COORDINATOR.md) now includes a private launcher-bound IPC command, exact job/runner and app-installation mappings, a host-only read-only GitHub App broker, and confined Git readiness preflight. It is source-only; deployed provider launchers and publication remain separately gated.
+[Submission contract](docs/issues/ABR17_SUBMISSION_COORDINATOR.md) now includes a private launcher-bound IPC command, exact job/runner and app-installation mappings, a host-only read-only GitHub App broker, and confined Git readiness preflight. It is source-only; deployed provider launchers and publication remain separately gated.
 
 ## ABR-17 M3 — Provider publication and recovery
 
-[Submission contract](docs/ABR17_SUBMISSION_COORDINATOR.md) adds scoped GitHub PR publication/reuse, mapped Linear OAuth writes, Worker completion verified by actual session activity reads, durable failed/blocked receipts and canonical review inbox recovery. Provider APIs are exercised against isolated fixture responses; runtime activation still requires M4/M5.
+[Submission contract](docs/issues/ABR17_SUBMISSION_COORDINATOR.md) adds scoped GitHub PR publication/reuse, mapped Linear OAuth writes, Worker completion verified by actual session activity reads, durable failed/blocked receipts and canonical review inbox recovery. Provider APIs are exercised against isolated fixture responses; runtime activation still requires M4/M5.
 
 ## ABR-17 M4 — Managed provider finish paths
 
-The [submission coordinator contract](docs/ABR17_SUBMISSION_COORDINATOR.md) describes the opt-in authenticated Linux managed dispatch for AGY, Trae and OpenCode, one shared IPC/MCP finish operation, and the required protected host binding. Native provider isolation and descriptor propagation remain M5 operational gates.
+The [submission coordinator contract](docs/issues/ABR17_SUBMISSION_COORDINATOR.md) describes the opt-in authenticated Linux managed dispatch for AGY, Trae and OpenCode, one shared IPC/MCP finish operation, and the required protected host binding. Native provider isolation and descriptor propagation remain M5 operational gates.
 
 ## ABR-17 M5 — Operational acceptance
 
-See [M5 operational evidence and rollback](docs/ABR17_SUBMISSION_COORDINATOR.md#m5--operational-evidence-operator-recovery-and-rollback). Managed activation is fail-closed until the clean release is independently approved and the actual non-root service sandbox passes. Source fixtures and observed host blockers are tracked separately.
+See [M5 operational evidence and rollback](docs/issues/ABR17_SUBMISSION_COORDINATOR.md#m5--operational-evidence-operator-recovery-and-rollback). Managed activation is fail-closed until the clean release is independently approved and the actual non-root service sandbox passes. Source fixtures and observed host blockers are tracked separately.
 
 ## ABR-59 M12 — Database authorization and production-safe persistence
 
-The ABR-59 M12 restricted PostgreSQL persistence path and its scope identity tests are included in the Bridge and reliability suites; the native disposable database and operator rollout procedures are documented in [memory/README.md](memory/README.md) and [the M12 database authority runbook](docs/ABR59_DATABASE_AUTHORITY.md). These changes do not activate the production memory service.
+The ABR-59 M12 restricted PostgreSQL persistence path and its scope identity tests are included in the Bridge and reliability suites; the native disposable database and operator rollout procedures are documented in [memory/README.md](memory/README.md) and [the M12 database authority runbook](docs/issues/ABR59_DATABASE_AUTHORITY.md). These changes do not activate the production memory service.
 
 ## ABR-59 M13 — opt-in verified memory lifecycle
 
-The [M13 lifecycle contract](docs/ABR59_VERIFIED_MEMORY_LIFECYCLE.md) adds an operator-side pinned GitHub/Linear/native memU promotion coordinator and disabled-by-default, protected Bridge client hooks for issue-completion hints and bounded, lower-trust task reference injection. A separate root-controlled operator service and live database rollout require M14 approval; the existing Bridge service remains unchanged until explicitly activated.
+The [M13 lifecycle contract](docs/issues/ABR59_VERIFIED_MEMORY_LIFECYCLE.md) adds an operator-side pinned GitHub/Linear/native memU promotion coordinator and disabled-by-default, protected Bridge client hooks for issue-completion hints and bounded, lower-trust task reference injection. A separate root-controlled operator service and live database rollout require M14 approval; the existing Bridge service remains unchanged until explicitly activated.
 
 ## ABR-59 M14 — protected host authority and readiness
 
-The [M14 controlled activation contract](docs/ABR59_M14_ACTIVATION.md) adds a reviewable root-owned Unix IPC authority, immutable per-job review/recall routing, operator-only execution, and a read-only production readiness matrix. The root service and Bridge memory feature stay disabled pending explicit operator authorization, scoped PostgreSQL migration and a live canary.
+The [M14 controlled activation contract](docs/issues/ABR59_M14_ACTIVATION.md) adds a reviewable root-owned Unix IPC authority, immutable per-job review/recall routing, operator-only execution, and a read-only production readiness matrix. The root service and Bridge memory feature stay disabled pending explicit operator authorization, scoped PostgreSQL migration and a live canary.
 
-M14 review hardening explicitly checks complete root-owned executable dependency trees and clean, immutable Git releases; separately pinned learning repositories; real canonical admitted jobs; durable completion receipts and fail-closed restart reconciliation; exact PostgreSQL 18 role and RLS-policy fingerprints; and current service, Bridge process and socket identity. See [M14 production gate](docs/ABR59_M14_ACTIVATION.md). No source merge activates these privileged services.
+M14 review hardening explicitly checks complete root-owned executable dependency trees and clean, immutable Git releases; separately pinned learning repositories; real canonical admitted jobs; durable completion receipts and fail-closed restart reconciliation; exact PostgreSQL 18 role and RLS-policy fingerprints; and current service, Bridge process and socket identity. See [M14 production gate](docs/issues/ABR59_M14_ACTIVATION.md). No source merge activates these privileged services.
 
 M14 production hardening includes an immutable-code/writable-data Bridge
 launcher and schema-explicit PostgreSQL RLS audit. The operator-owned
