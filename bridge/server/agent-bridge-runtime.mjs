@@ -22,8 +22,9 @@ import { cleanupMacTrae } from "../../routing/ssh/ssh-dispatch.mjs";
 import { buildAntigravityLaunch } from "../../linear-agent-bridge/agents/antigravity/scripts/launch.mjs";
 import { buildGeminiLaunch } from "../../linear-agent-bridge/agents/gemini/scripts/launch.mjs";
 import { buildOpenCodeLaunch, runOpenCode, checkOpenCodeReady } from "../../linear-agent-bridge/agents/chatgpt/scripts/launch.mjs";
-import { resolveGithubReviewDestination, shouldDispatchGithubReview, buildGithubReviewPrompt, githubReviewChangeKey } from "../../integrations/github-events.mjs";
+import { resolveGithubReviewDestination, isInboxReviewRole, shouldDispatchGithubReview, buildGithubReviewPrompt, githubReviewChangeKey } from "../../integrations/github-events.mjs";
 import { createGithubTaskMemory } from "../../memory/github-task-memory.mjs";
+import { createReviewSessionProof } from "../orchestration/review-session-proof.mjs";
 import { createReviewInbox } from "../orchestration/review-inbox.mjs";
 import { sendInitialReviewMessage } from "../orchestration/review-message-handoff.mjs";
 import { notifyLinearReview } from "../../integrations/review-linear-notifier.mjs";
@@ -160,7 +161,7 @@ async function prepareGithubShortcutHandoff(event, source) {
     throw new Error("GitHub PR review dispatch requires CHATGPT_REVIEW_MODE=inbox or legacy shortcuts");
   }
   const config = JSON.parse(await fs.readFile(ROUTING_CONFIG_FILE, "utf8"));
-  const destination = resolveGithubReviewDestination(config, event.repository);
+  const destination = resolveGithubReviewDestination(config, event.repository, {inboxOnly:process.env.CHATGPT_REVIEW_MODE === "inbox"});
   if (!destination.ok) throw new Error(destination.error);
   if (process.env.CHATGPT_REVIEW_MODE === "inbox") {
     const stored = await reviewInbox.enqueue(event, { source, destination });
@@ -173,7 +174,7 @@ async function prepareGithubShortcutHandoff(event, source) {
       });
     }
     let reviewMessageAttempted = false;
-    if (process.env.CHATGPT_REVIEW_SEND_MODE === "mac-ssh") {
+    if (destination.conversationUrl && process.env.CHATGPT_REVIEW_SEND_MODE === "mac-ssh") {
       const claim = await reviewInbox.beginMessageHandoff(stored.record.reviewId);
       if (claim.started) {
         try {
@@ -395,14 +396,47 @@ const handleDiagnosticRoute = createDiagnosticRoutes({
 });
 
 // The existing inbox and verifier remain the only review state authorities.
+const reviewerMemoryEnabled = process.env.CHATGPT_REVIEW_MEMORY_ENABLED === "true";
+let reviewerSecrets = {};
+const reviewerCredentialFd = process.env.CHATGPT_REVIEW_CREDENTIAL_FD;
+if (reviewerCredentialFd !== undefined) {
+  const fd = Number(reviewerCredentialFd);
+  if (!Number.isSafeInteger(fd) || fd < 3) throw Error("Invalid reviewer credential descriptor");
+  try {
+    reviewerSecrets = JSON.parse(fsSync.readFileSync(fd, "utf8"));
+    if (Object.keys(reviewerSecrets).sort().join(",") !==
+        "CHATGPT_REVIEW_GITHUB_TOKEN,CHATGPT_REVIEW_INBOX_TOKEN" ||
+        !Object.values(reviewerSecrets).every(v => typeof v === "string" && v.length >= 32 && v.length <= 4096))
+      throw Error("Invalid reviewer credentials");
+  } finally { fsSync.closeSync(fd); delete process.env.CHATGPT_REVIEW_CREDENTIAL_FD; }
+}
+if (reviewerMemoryEnabled && process.env.NODE_ENV === "production" && !reviewerCredentialFd)
+  throw Error("Protected reviewer credential descriptor required");
+const reviewEnv = Object.freeze({...process.env,...reviewerSecrets});
+delete process.env.CHATGPT_REVIEW_INBOX_TOKEN;
+delete process.env.CHATGPT_REVIEW_GITHUB_TOKEN;
+reviewerSecrets = {};
+if (reviewerMemoryEnabled && (!verifiedMemory.enabled || reviewEnv.CHATGPT_REVIEW_MODE !== "inbox" ||
+    (reviewEnv.CHATGPT_REVIEW_INBOX_TOKEN || "").length < 32 ||
+    !/^[A-Za-z0-9-]{1,39}$/.test(reviewEnv.CHATGPT_REVIEW_GITHUB_LOGIN || "")))
+  throw Error("Authenticated reviewer memory requires inbox and protected authority");
+const reviewerProof = reviewerMemoryEnabled ? createReviewSessionProof({
+  linearApiKey:LINEAR_API_KEY, githubToken:reviewEnv.CHATGPT_REVIEW_GITHUB_TOKEN,
+  reviewerUserId:reviewEnv.CHATGPT_REVIEW_LINEAR_USER_ID, projectsRoot:PROJECTS_ROOT,
+  loadRouting:async () => JSON.parse(await fs.readFile(ROUTING_CONFIG_FILE, "utf8")),
+}) : null;
 const handleReviewRoute = createReviewRoutes({
   reviewInbox,
   verifyPublishedGithubReview,
   safeTokenEqual,
+  reviewerProof,
+  env:reviewEnv,
+  loadVerifiedMemoryReference:verifiedMemory.enabled ? verifiedMemory.loadForTask : null,
 });
 
 // Shared state and dispatch coordinator remain anchored in the existing bridge.
 const handleGithubWebhookRoute = createGithubWebhookRoutes({
+  env:reviewEnv,
   sharedSecret: SHARED_SECRET,
   jobsDir: JOBS_DIR,
   linearApiKey: LINEAR_API_KEY,
@@ -1177,6 +1211,8 @@ async function resolveJobRoute(job) {
         !["antigravity", "chatgpt"].includes(role.provider)) {
       return { ok: false, error: `${name}.provider must be chatgpt or antigravity` };
     }
+    // Inbox-only is an explicit human code-review role, never a coding role.
+    if (name === "codeReview" && isInboxReviewRole(role)) continue;
     if (!["reuse-existing", "new-per-issue"].includes(role.conversationMode)) {
       return { ok: false, error: `${name}.conversationMode must be reuse-existing or new-per-issue` };
     }

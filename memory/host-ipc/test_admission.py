@@ -1,5 +1,6 @@
 """Operator pin must match canonical accepted job ledger and task payload."""
 import hashlib
+import datetime
 import json
 import os
 import pathlib
@@ -62,6 +63,48 @@ class AdmissionTests(unittest.TestCase):
         self.task.write_text(json.dumps({"organizationId":"foreign",
                                          "issueId":"ABR-59","agentSessionId":"session"}))
         self.assertFalse(admission.admitted_receiver(self.manifest,self.jobkey,scope))
+
+
+    def test_human_review_source_and_fresh_receiver_not_cli_job(self):
+        user="11111111-1111-4111-8111-111111111111"
+        comment="22222222-2222-4222-8222-222222222222"
+        project="33333333-3333-4333-8333-333333333333"
+        scope={**self.scope,"agentId":"chatgpt"}
+        rid="a"*64
+        key="chatgpt-review:"+rid
+        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        manifest={**self.manifest,"reviewer":{"linearUserId":user,"githubLogin":"reviewer"}}
+        task={"reviewId":rid,"role":"chatgpt-user-review","state":"reviewed",
+              "repository":scope["repositoryId"],"reviewer":user,"number":9,
+              "prUrl":"https://github.com/"+scope["repositoryId"]+"/pull/9",
+              "headSha":"b"*40,"projectIds":[project],"claimedAt":timestamp,
+              "reviewSession":{"version":1,"jobKey":key,"linearUserId":user,
+                "proofCommentId":comment,"challengeDigest":"c"*64,"projectId":project,
+                "scope":scope,"repositoryRoot":str(self.root),"headSha":"b"*40},
+              "delivery":{"githubReviewId":8,"githubReviewedCommit":"b"*40,
+                "githubReviewer":"reviewer","verifiedAt":timestamp,"githubSubmittedAt":timestamp}}
+        pin={"jobKey":key,"trustedJob":{"jobId":rid,"scope":scope,"prNumber":9,"headSha":"b"*40}}
+        inbox=self.ledger.parent/"github-events/review-inbox"
+        inbox.mkdir(parents=True)
+        file=inbox/(rid+".json")
+        file.write_text(json.dumps(task))
+        self.assertTrue(admission.admitted_job(manifest,pin))
+        self.assertFalse(admission.admitted_receiver(manifest,key,scope))
+        self.assertFalse(admission.admitted_job(self.manifest,pin))
+        self.assertFalse(admission.admitted_job(manifest,{**pin,"jobKey":"chatgpt-cli:fake"}))
+        task["state"]="claimed"
+        file.write_text(json.dumps(task))
+        self.assertFalse(admission.admitted_job(manifest,pin))
+        self.assertTrue(admission.admitted_receiver(manifest,key,scope))
+        for field,foreign in (("tenantId","other"),("issueId","other"),("agentId","chatgpt-cli"),("repositoryId","other/repo")):
+            self.assertFalse(admission.admitted_receiver(manifest,key,{**scope,field:foreign}))
+        task["claimedAt"]="2000-01-01T00:00:00Z"
+        file.write_text(json.dumps(task))
+        self.assertFalse(admission.admitted_receiver(manifest,key,scope))
+        task["claimedAt"]=timestamp
+        task["reviewSession"]["linearUserId"]=project
+        file.write_text(json.dumps(task))
+        self.assertFalse(admission.admitted_receiver(manifest,key,scope))
 
     def test_real_admitted_job_and_foreign_agent_or_failed_job(self):
         self.assertTrue(admission.admitted_job(self.manifest,self.record))

@@ -92,7 +92,7 @@ def private_config(filename=MANIFEST, with_digest=False):
 
 
 def checked_manifest(m):
-    need(type(m) is dict and set(m) == {"schemaVersion", "activation",
+    need(type(m) is dict and set(m) - {"reviewer"} == {"schemaVersion", "activation",
           "bridge", "repositories", "sourceCheckouts", "ledgerRoot",
           "jobs", "releaseSha"})
     need(m["schemaVersion"] == 1 and m["activation"] is True)
@@ -120,6 +120,11 @@ def checked_manifest(m):
              os.path.normpath(root["root"]) == root["root"] and
              HASH.fullmatch(root["headSha"]))
     need(m["ledgerRoot"] == "/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state")
+    if "reviewer" in m:
+        reviewer = m["reviewer"]
+        need(type(reviewer) is dict and set(reviewer) == {"linearUserId", "githubLogin"} and
+             type(reviewer["linearUserId"]) is str and re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", reviewer["linearUserId"]) and
+             type(reviewer["githubLogin"]) is str and re.fullmatch(r"[A-Za-z0-9-]{1,39}", reviewer["githubLogin"]))
     jobs = m["jobs"]
     need(type(jobs) is list and 0 < len(jobs) <= 32)
     seen = set()
@@ -137,6 +142,9 @@ def checked_manifest(m):
              and all(type(v) is str and 1 <= len(v) <= 128 for v in scope.values())
              and REPO.fullmatch(scope["repositoryId"]) and ISSUE.fullmatch(scope["issueId"])
              and scope["repositoryId"] in repos.values())
+        if scope["agentId"] == "chatgpt":
+            need("reviewer" in m and re.fullmatch(r"chatgpt-review:[0-9a-f]{64}", key)
+                 and job["jobId"] == key.split(":", 1)[1])
         need(type(record["sourcePath"]) is str and
              re.fullmatch(r"docs/verified-learnings/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.(?:md|txt)", record["sourcePath"])
              and "//" not in record["sourcePath"] and ".." not in record["sourcePath"])
@@ -236,10 +244,14 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
         need(admitted_receiver(manifest, message["jobKey"], scope))
         need(isinstance(manifest_digest, str) and len(manifest_digest) == 64)
         source_key = sources[0]["jobKey"]
+        if scope["agentId"] == "chatgpt":
+            need(source_key != message["jobKey"])
         current = intent.read(source_key)
         # The source intent can only be absent or completely confirmed; a
         # new receiver cannot re-enqueue or claim authority over a write.
         need(current is None or current["state"] == "completed")
+        if scope["agentId"] == "chatgpt":
+            need(current is not None and current["state"] == "completed")
         return {"ok": True, "result": worker("recall", source_key, 8, manifest_digest)}
     if op == "complete":
         need(set(message) == {"op", "issueId"} and type(message["issueId"]) is str

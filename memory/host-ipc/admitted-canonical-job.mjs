@@ -15,11 +15,40 @@ async function jsonFile(filename){
     return JSON.parse(await h.readFile("utf8"));
   }finally{await h.close();}
 }
+
+const REVIEW_KEY=/^chatgpt-review:([0-9a-f]{64})$/;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHA=/^[0-9a-f]{40}$/;
+const DIGEST=/^[0-9a-f]{64}$/;
+async function admittedReview(config,job,key,read){
+  const match=REVIEW_KEY.exec(key), principal=config.reviewer;
+  if(!match||!principal||job.jobId!==match[1])return false;
+  const record=await read(path.join(path.dirname(LEDGER),"github-events","review-inbox",match[1]+".json"));
+  const session=record?.reviewSession,scope=job.scope,delivery=record?.delivery;
+  return !!session&&record.role==="chatgpt-user-review"&&record.reviewId===match[1]&&
+    record.state==="reviewed"&&record.repository===scope.repositoryId&&record.reviewer===principal.linearUserId&&
+    session.version===1&&session.jobKey===key&&session.linearUserId===principal.linearUserId&&
+    Object.keys(session.scope||{}).length===4&&Object.keys(scope).every(k=>session.scope?.[k]===scope[k])&&
+    UUID.test(session.proofCommentId||"")&&DIGEST.test(session.challengeDigest||"")&&UUID.test(session.projectId||"")&&
+    Array.isArray(record.projectIds)&&record.projectIds.includes(session.projectId)&&
+    config.repositories[session.repositoryRoot]===scope.repositoryId&&
+    SHA.test(record.headSha||"")&&session.headSha===record.headSha&&
+    Number.isSafeInteger(record.number)&&record.number>0&&
+    record.prUrl==="https://github.com/"+scope.repositoryId+"/pull/"+record.number&&
+    job.prNumber===record.number&&job.headSha===record.headSha&&
+    delivery?.githubReviewedCommit===record.headSha&&
+    typeof delivery.githubReviewer==="string"&&delivery.githubReviewer.toLowerCase()===principal.githubLogin?.toLowerCase()&&
+    Number.isSafeInteger(delivery.githubReviewId)&&delivery.githubReviewId>0&&
+    !!delivery.verifiedAt&&Number.isFinite(Date.parse(record.claimedAt))&&
+    Date.parse(delivery.githubSubmittedAt)>=Math.floor(Date.parse(record.claimedAt)/1000)*1000;
+}
+
 export async function admittedCanonicalJob(config,record,{read=jsonFile}={}){
   try{
     if(config?.ledgerRoot!==LEDGER)return false;
     const job=record.trustedJob,key=record.jobKey,scope=job.scope;
     if(typeof key!=="string"||!key||key.length>256)return false;
+    if(scope.agentId==="chatgpt")return await admittedReview(config,job,key,read);
     const allowedRoot=Object.entries(config.repositories).filter(([,repo])=>
       repo===scope.repositoryId).map(([root])=>root);
     if(!allowedRoot.length)return false;

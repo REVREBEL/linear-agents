@@ -104,3 +104,16 @@ standalone OpenCode process. Gemini Warp launches remain unchanged and do not
 receive the local relay token. Failed launches transition out of launching;
 terminal transitions, startup reconciliation and the live-admission check deny
 stale capabilities. See the [relay contract](../server/mcp-relay/README.md).
+
+## ABR-135 — human reviewer session records
+
+`review-session-proof.mjs` verifies a fresh single-use Linear challenge via
+the existing provider API, verifies the routed issue's real PR attachment
+and current open GitHub head, then supplies immutable admission metadata to
+`review-inbox.mjs`. The inbox uses a per-record lock and fsynced atomic
+publication, consumes the challenge, and keeps the reviewed record as
+source evidence. The protected memory client receives only the server-derived
+tenant/agent/repository/issue and `chatgpt-review:<reviewId>` receiver key.
+No synthetic job ledger record is created. The review completion receipt
+is bound to the exact reviewer principal, proof comment, PR head and
+fresh published GitHub review; it is not by itself a promotion approval.

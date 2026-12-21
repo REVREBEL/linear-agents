@@ -44,5 +44,12 @@ export function selectPinnedMemoryJob(config,operation,jobKey){
        ["requiredChecks","allowedCheckApps","permittedReviewers"].sort().join(",")||
      !Object.values(policy).every(v=>Array.isArray(v)&&v.length>0&&v.length<=30&&
        v.every(x=>typeof x==="string"&&x.length>0&&x.length<=128)))deny();
+  if(scope.agentId==="chatgpt"){
+    const reviewer=config.reviewer;
+    if(!reviewer||Object.keys(reviewer).sort().join(",")!=="githubLogin,linearUserId"||
+       !/^[A-Za-z0-9-]{1,39}$/.test(reviewer.githubLogin||"")||
+       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(reviewer.linearUserId||"")||
+       !/^chatgpt-review:[0-9a-f]{64}$/.test(jobKey)||job.jobId!==jobKey.split(":")[1])deny();
+  }
   return structuredClone(entry);
 }

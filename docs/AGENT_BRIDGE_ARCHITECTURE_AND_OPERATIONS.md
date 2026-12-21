@@ -281,3 +281,13 @@ Antigravity conversation reuse defaults to the exact Linear `agentSessionId` and
 The Python wrapper `linear-agent-bridge/run_agent.py` keeps completion credentials in its parent process but removes `BRIDGE_SHARED_SECRET`, `LINEAR_API_KEY`, and `LINEAR_ACCESS_TOKEN` when constructing the `agy` child process environment. Do not interpret this as full environment sandboxing or as permission to include credentials in prompts.
 
 **Verification boundaries:** Passing `bridge:doctor` checks local routing, Worker health, authenticated Worker-to-bridge forwarding, and direct-Tunnel connectivity, not a real Linear-signed webhook or agent invocation. SQLite Durable Object alarms and an actual two-hour AGY quota exhaustion and resumption still require live observations before they can be marked production-proven.
+
+### ABR-135 human reviewer memory
+
+The review inbox now supports an opt-in, provider-verified human ChatGPT
+admission independent of local coding jobs. The Bridge verifies the exact
+Linear challenge author and issue/PR linkage, saves the session durably,
+and requests only scoped signed recall from the existing root authority.
+Completion remains a real published GitHub review; promotion remains
+independent root-verified evidence. See the
+[reviewer rollout](UBUNTU_CHATGPT_REVIEW_HARNESS.md#abr-135-human-reviewer-memory).

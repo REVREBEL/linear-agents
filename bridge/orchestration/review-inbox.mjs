@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import crypto from "node:crypto";
 import path from "node:path";
+import { claimDigest, reviewSessionKey, UUID } from "./review-session-proof.mjs";
 import { githubReviewChangeKey, buildGithubReviewPrompt } from "../../integrations/github-events.mjs";
 
 // A pending review belongs to the ChatGPT *user* review queue, never the
@@ -9,12 +10,22 @@ export function createReviewInbox(jobsDir) {
   const dir = path.join(jobsDir, "github-events", "review-inbox");
   const file = key => path.join(dir, key + ".json");
   const allowed = new Set(["pending", "claimed", "reviewed", "blocked"]);
+  async function syncDirectory() {
+    const handle = await fs.open(dir, "r");
+    try { await handle.sync(); } finally { await handle.close(); }
+  }
+  async function durableWrite(filename, record) {
+    const handle = await fs.open(filename, "wx", 0o600);
+    try { await handle.writeFile(JSON.stringify(record, null, 2)); await handle.sync(); }
+    finally { await handle.close(); }
+  }
   async function get(key) {
-    if (!/^[0-9a-f]{64}$/.test(key)) throw Error("Invalid review ID");
+    if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key)) throw Error("Invalid review ID");
     try { return JSON.parse(await fs.readFile(file(key), "utf8")); }
     catch (e) { if (e.code === "ENOENT") return null; throw e; }
   }
   async function update(key, mutate) {
+    if (typeof key !== "string" || !/^[0-9a-f]{64}$/.test(key)) throw Error("Invalid review ID");
     // Atomic per-review lock works across bridge processes, not just JS turns.
     const lock = file(key) + ".lock";
     // Concurrent requests wait for the existing atomic lock instead of
@@ -38,8 +49,9 @@ export function createReviewInbox(jobsDir) {
       if (!allowed.has(next.state)) throw Error("Invalid review state");
       const tmp = file(key) + "." + process.pid + "." + crypto.randomUUID() + ".tmp";
       try {
-        await fs.writeFile(tmp, JSON.stringify(next, null, 2), { flag: "wx", mode: 0o600 });
+        await durableWrite(tmp, next);
         await fs.rename(tmp, file(key));
+        await syncDirectory();
       } finally { await fs.rm(tmp, { force: true }); }
       return next;
     } finally {
@@ -65,13 +77,16 @@ export function createReviewInbox(jobsDir) {
         prompt: buildGithubReviewPrompt(event),
         state: "pending", createdAt: new Date().toISOString(),
       };
+      const tmp = file(reviewId) + "." + crypto.randomUUID() + ".tmp";
       try {
-        await fs.writeFile(file(reviewId), JSON.stringify(record, null, 2), { flag: "wx", mode: 0o600 });
+        await durableWrite(tmp, record);
+        await fs.link(tmp, file(reviewId));
+        await syncDirectory();
         return { created: true, record };
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
         return { created: false, record: await get(reviewId) };
-      }
+      } finally { await fs.rm(tmp, {force:true}); }
     },
     async list({ limit = 20, state = "pending" } = {}) {
       if (!allowed.has(state) || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("Invalid inbox query");
@@ -109,18 +124,48 @@ export function createReviewInbox(jobsDir) {
         } };
       });
     },
+    async beginChallenge(reviewId, issueId) {
+      if (!UUID.test(issueId || "")) throw Error("Invalid review issue");
+      reviewSessionKey(reviewId);
+      const nonce = crypto.randomBytes(32).toString("hex");
+      const statement = "Bridge reviewer claim " + reviewId + " " + nonce;
+      const issuedAt = Date.now();
+      const challenge = { issueId, digest:claimDigest(statement), issuedAt, expiresAt:issuedAt + 600000 };
+      const record = await update(reviewId, current => {
+        if (current.state !== "pending") throw Error("Review already claimed");
+        return { ...current, claimChallenge:challenge };
+      });
+      return record ? { statement, expiresAt:new Date(challenge.expiresAt).toISOString() } : null;
+    },
+    async claimAuthenticated(reviewId, proof) {
+      reviewSessionKey(reviewId);
+      return update(reviewId, current => {
+        const challenge = current.claimChallenge;
+        if (current.state !== "pending" || !challenge || Date.now() >= challenge.expiresAt ||
+            proof?.challengeDigest !== challenge.digest || proof.scope?.issueId !== challenge.issueId ||
+            proof.jobKey !== reviewSessionKey(reviewId) || proof.scope?.agentId !== "chatgpt" ||
+            proof.scope?.repositoryId !== current.repository || !current.projectIds.includes(proof.projectId) ||
+            (current.headSha && current.headSha !== proof.headSha))
+          throw Error("Reviewer admission denied");
+        const {claimChallenge, ...rest} = current;
+        return {...rest, state:"claimed", reviewer:proof.linearUserId, headSha:proof.headSha,
+          claimedAt:new Date().toISOString(), reviewSession:proof};
+      });
+    },
     async claim(reviewId, reviewer) {
       if (!reviewer || typeof reviewer !== "string" || reviewer.length > 128) throw Error("Missing reviewer");
       return update(reviewId, record => {
-        if (record.state !== "pending") throw Error("Review already claimed");
+        if (record.state !== "pending" || record.claimChallenge) throw Error("Review already claimed or proof required");
         return { ...record, state: "claimed", reviewer, claimedAt: new Date().toISOString() };
       });
     },
-    async finish(reviewId, { status, summary, delivery = null }) {
+    async finish(reviewId, { status, summary, delivery = null, proofCommentId = null }) {
       if (!["reviewed", "blocked"].includes(status) || typeof summary !== "string" ||
           !summary.trim() || summary.length > 4000) throw Error("Invalid review outcome");
       return update(reviewId, record => {
         if (record.state !== "claimed") throw Error("Review must be claimed first");
+        if (record.reviewSession && proofCommentId !== record.reviewSession.proofCommentId)
+          throw Error("Reviewer session proof required");
         if (status === "reviewed" && (!delivery || !Number.isSafeInteger(delivery.githubReviewId) ||
             delivery.githubReviewedCommit !== record.headSha || !delivery.verifiedAt)) {
           throw Error("Published GitHub review evidence required");

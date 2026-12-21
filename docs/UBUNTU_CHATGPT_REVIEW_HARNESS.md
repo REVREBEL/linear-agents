@@ -145,3 +145,61 @@ The opt-in zone WAF Terraform ruleset restricts `/reviews/pending` to GET and\n`
 submission fails before a delivery claim is accepted. Test the real assigned
 user, their Linear inbox notifications, and consumer authorization before
 enabling production mode.
+
+## ABR-135 human reviewer memory
+
+This is an additional, default-off human reviewer path. It does not open
+a browser, invoke a CLI, turn an inbox claim into a Linear agent session,
+or treat any automated agent or test fixture as the actual ChatGPT user.
+
+1. Independently review and merge the implementation. Deploy the same
+   clean reviewed release to the immutable Bridge and root authority code
+   locations, and install the reviewed 1Password service launcher. Back up
+   the previous runtime configuration and root manifest first.
+2. In the canonical 1Password Environment, provision a distinct random
+   32+ character `CHATGPT_REVIEW_INBOX_TOKEN` and a repository-scoped
+   read credential `CHATGPT_REVIEW_GITHUB_TOKEN` for PR/review verification.
+   Do not disclose either in comments or output. Configure the verified
+   human ChatGPT Linear user UUID and GitHub login in runtime.env, set
+   `CHATGPT_REVIEW_MODE=inbox`,
+   `CHATGPT_REVIEW_MEMORY_ENABLED=true` and
+   `BRIDGE_VERIFIED_MEMORY_ENABLED=true`. Enable only approved project
+   `codeReview` inbox-only mappings; keep coding role settings intact.
+   Optional Linear-user notifications also require the existing configured
+   Linear team ID and notification mode.
+3. Reconcile the root manifest to the actual new release and listener
+   PID/start ticks with its independently verified `reviewer` object
+   (`linearUserId`, `githubLogin`). Root-only activation and scoped
+   PostgreSQL role provisioning remain subject to M14. Do not invalidate
+   existing completed approval receipts or overwrite the previous scope.
+4. Have an independently authored, actual linked GitHub PR with a tracked
+   short learning under `docs/verified-learnings/` routed into the inbox.
+   The existing authenticated GET /reviews/pending returns the review ID.
+   With the separate bearer, POST /reviews/challenge with reviewId and the
+   original issueId. The actual ChatGPT Linear user posts the returned
+   statement verbatim on that original issue. POST /reviews/claim with
+   reviewId, issueId and that commentId. The response must identify the
+   pinned user and scope; the first session need not have prior memory.
+5. The actual reviewer publishes a GitHub review on the claimed head and
+   POSTs /reviews/complete with reviewId, proofCommentId, status reviewed,
+   summary and githubReviewId. The independently permitted reviewer and
+   CI evidence must pass; the PR must merge and the linked issue must
+   complete. Pin the source in the root manifest using jobKey
+   `chatgpt-review:<reviewId>`, jobId equal to the review ID, the exact
+   provider-derived scope, PR number, head SHA and reviewed learning path.
+   Trigger the existing authenticated issue-completion path only after
+   the root pin is approved. Independently confirm native receipt,
+   signed approval and completed intent using the existing M14 procedure.
+6. Receive a distinct real review event linked to the same original
+   Linear issue, from a new PR/head and new authenticated ChatGPT claim.
+   Require the exact approved learning to arrive in verifiedMemoryReference
+   in that new claim response, from the protected root IPC. Check denial
+   for wrong author, nonmatching scope, replay and CLI identities; record
+   both review IDs and source receipt/digest, without logging credentials
+   or private review text. Only then record ABR-135 live acceptance.
+
+Use an independent reviewer for the implementation and learning-source
+approval policy; the source PR author cannot approve their own PR. Do not
+manufacture webhook events, session records or signed receipts to satisfy
+acceptance. If native commit outcome is uncertain, follow M14 operator
+reconciliation instead of repeating promotion.

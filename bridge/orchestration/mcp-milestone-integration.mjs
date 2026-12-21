@@ -317,7 +317,7 @@ export function createMcpBridgeIntegration({
         verified.checksPassed !== true)
       throw Error('UNVERIFIED_SUBMISSION_OUTCOME');
     const destination = resolveGithubReviewDestination(
-      reviewRoutingConfig, grant.repositoryId,
+      reviewRoutingConfig, grant.repositoryId, {inboxOnly:true},
     );
     if (!destination.ok) throw Error('REVIEW_DESTINATION_UNAVAILABLE');
     // Canonical review inbox: durable dedupe uses repo + PR + action + head.
