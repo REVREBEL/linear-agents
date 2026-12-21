@@ -92,13 +92,17 @@ function validatePayload(payload,identity,id){
      Object.keys(payload).sort().join(",")!=="recall_files,resource,user"||
      Object.keys(f).sort().join(",")!=="content,description,name,track")throw deny();
 }
-function bindPersistence({job,root,invoke}){
-  const fixed=structuredClone(job),scope=fixed.scope,id=promotionReceiptId(fixed);
+function bindPersistence({job,scope:readScope,root,invoke}){
+  const fixed=job?structuredClone(job):{scope:structuredClone(readScope)};
+  const scope=fixed.scope;
+  const id=Number.isSafeInteger(fixed.prNumber)&&hex.test(fixed.headSha||"")
+    ? promotionReceiptId(fixed) : null;
   const roles=restrictedDbIdentity(scope),identity=Object.freeze({user_id:roles.userId,agent_id:roles.agentId});
   let attempted=false;
   return Object.freeze({
     roles,
     async commit(payload){
+      if(!id)throw deny();
       payload=structuredClone(payload);validatePayload(payload,identity,id);
       if(attempted)throw deny();
       attempted=true; // consume the attempt before any asynchronous work
@@ -154,4 +158,17 @@ export async function createDisposableRestrictedMemuPersistence({job,root,socket
   if(!stat.isDirectory()||stat.uid!==process.getuid()||(stat.mode&0o077)||!socket.isSocket()||socket.uid!==process.getuid())throw deny();
   return bindPersistence({job,root,invoke:(role,request)=>boundedNative({
     python:"/opt/services/memu/.venv/bin/python",home:root,host:path.join(socketRoot,"socket"),port:"55441",database:"abr59_m12",role,request})});
+}
+
+
+/** Production-only reader. It has no commit method and accepts only a
+ * freshly authenticated receiver scope; PostgreSQL RLS binds tenant/repo. */
+export async function createRestrictedMemuRecall({scope}={}){
+  if(process.getuid?.()!==0)throw deny();
+  await trustedPath(process.execPath,"file");await trustedPath(runtime,"file");
+  await trustedPath(helper,"file");await trustedPath(authorityRoot,"directory");
+  if((await fs.lstat(authorityRoot)).mode&0o077)throw deny();
+  const reader=bindPersistence({scope,root:authorityRoot,invoke:(role,request)=>boundedNative({
+    python:runtime,home:authorityRoot,host:"/var/run/postgresql",port:"5433",database:"agent_memory",role,request})});
+  return Object.freeze({roles:reader.roles,recall:reader.recall});
 }
