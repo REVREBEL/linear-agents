@@ -9,10 +9,9 @@ const KEYS = ["tenantId", "agentId", "repositoryId", "issueId"];
 const SQL = `BEGIN READ ONLY;
 SELECT coalesce(json_agg(row_to_json(hit)), '[]'::json)::text
 FROM (
-  SELECT f.name, f.content, f.description, f.updated_at
+  SELECT f.name, f.content, f.description, f.updated_at, f.agent_id
   FROM memu.recall_files AS f
   WHERE f.user_id = :'scoped_user_id'
-    AND f.agent_id = :'scoped_agent_id'
     AND f.track = 'memory'
     AND f.name ~ '^bridge-[0-9a-f]{64}$'
     AND octet_length(f.content) <= 1200
@@ -20,7 +19,7 @@ FROM (
       SELECT 1 FROM memu.recall_file_segments AS s
       WHERE s.recall_file_id = f.id
         AND s.user_id = :'scoped_user_id'
-        AND s.agent_id = :'scoped_agent_id'
+        AND s.agent_id = f.agent_id
         AND s.track = 'memory'
     )
   ORDER BY f.updated_at DESC, f.name
@@ -33,7 +32,7 @@ export function nativeScopedIdentity(scope) {
       scope[k].length > 512 || /[\x00-\x1f\x7f]/.test(scope[k])) ||
       !SAFE_AGENT.test(scope.agentId)) fail("invalid trusted scope");
   const userId = createHash("sha256").update(JSON.stringify([
-    scope.tenantId, scope.repositoryId, scope.issueId,
+    scope.tenantId, scope.repositoryId,
   ])).digest("hex");
   return Object.freeze({ userId, agentId: scope.agentId });
 }
@@ -54,12 +53,13 @@ export async function readScopedMemuFiles({
     // pass user-derived identifiers as SQL or rely on native CLI unscoped recall.
     const argv = ["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1",
       "-v", "scoped_user_id=" + identity.userId,
-      "-v", "scoped_agent_id=" + identity.agentId, "-f", "-"];
+      "-f", "-"];
     let child;
     try {
       child = spawnImpl("/usr/bin/psql", argv, {
         env: { PATH: "/usr/bin:/bin", PGHOST: "/var/run/postgresql",
-          PGPORT: "5433", PGDATABASE: "agent_memory" },
+          PGPORT: "5433", PGDATABASE: "agent_memory",
+          PGUSER: "bmr_" + createHash("sha256").update(JSON.stringify([identity.userId])).digest("hex").slice(0,56) },
         shell: false, stdio: ["pipe", "pipe", "pipe"],
       });
     } catch { fail("PostgreSQL subprocess unavailable"); }
@@ -101,14 +101,13 @@ export async function readScopedMemuFiles({
           const approval = approvedSources.get(key);
           if (!approval || approval.content !== row.content ||
               approval.scope?.tenantId !== scope.tenantId ||
-              approval.scope?.agentId !== scope.agentId ||
+              approval.scope?.agentId !== row.agent_id ||
               approval.scope?.repositoryId !== scope.repositoryId ||
-              approval.scope?.issueId !== scope.issueId ||
               !HEX40.test(approval.sourceGitSha || "")) return [];
           return [approval];
         });
         finish(null, verifiedRecallEnvelope({ hits }, {
-          scope, trustedDigests, now,
+          scope, trustedDigests, now, repositoryWide:true,
         }));
       } catch { finish(Error("Scoped recall invalid authorized response")); }
     });

@@ -89,8 +89,8 @@ For **read-only recall only**, a completed intent may therefore have an
 older manifest digest. Every recall still verifies the **current** manifest
 digest in both root IPC and the immutable operator worker, the actual
 Bridge MainPID/start tick, canonical admission evidence, root-owned release
-and source checkout, the signed approval receipt, the exact four-dimensional
-scope and PostgreSQL RLS. An `intent` in `queued`, `running` or `reconcile`
+and source checkout, the signed approval receipt, the exact originating four-dimensional
+job/source scope, repository-scoped PostgreSQL RLS and matching agent provenance. An `intent` in `queued`, `running` or `reconcile`
 remains denied. A changed digest never authorizes another memory write:
 duplicate completion scheduling stays bound to the original digest and
 the native journal's one-shot commit/confirmed markers.
@@ -117,7 +117,7 @@ approved memory source to its reviewed PR, source Git SHA, signature,
 scope and completed native persistence intent. A subsequent receiver is
 not permitted to reuse that source's delivery key: it must have a distinct
 authenticated, durably queued Bridge job and canonical task file, checked
-with admitted_receiver() against the same exact tenant, agent, repository
+with admitted_receiver() against its own exact tenant, agent, repository and issue job. Source selection may use any independently admitted, completed source job in the same tenant/repository; the root worker then discovers all signed approvals for that repository. Agent and issue remain source provenance and writer boundaries, not read-isolation boundaries.
 and issue. The root SO_PEERCRED/MainPID check remains mandatory. The
 privileged worker always receives the original source key and current
 manifest digest, never the caller-provided receiver key, so no fresh session

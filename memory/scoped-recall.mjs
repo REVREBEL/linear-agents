@@ -26,9 +26,9 @@ export function recallDigest(hit) {
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
-function trustRecord(hit, expectedScope, trustedDigests, now) {
+function trustRecord(hit, expectedScope, trustedDigests, now, repositoryWide) {
   const scope = verifiedRecallScope(hit?.scope);
-  if (!scope || !SCOPE_KEYS.every(k => scope[k] === expectedScope[k])) return false;
+  if (!scope || !(repositoryWide ? ["tenantId","repositoryId"] : SCOPE_KEYS).every(k => scope[k] === expectedScope[k])) return false;
   if (!SHA.test(hit.sourceGitSha || "") ||
       !Number.isSafeInteger(hit.revision) || hit.revision <= 0 ||
       typeof hit.sourcePath !== "string" || hit.sourcePath.length > 256 ||
@@ -53,7 +53,7 @@ function candidates(result) {
 }
 /** Parse only independently digested, exact-scope hits as non-executable data. */
 export function verifiedRecallEnvelope(result, {
-  scope, trustedDigests, now = Date.now(), limit = MAX_RESULTS,
+  scope, trustedDigests, now = Date.now(), limit = MAX_RESULTS, repositoryWide = false,
 } = {}) {
   const identity = verifiedRecallScope(scope);
   if (!identity || !(trustedDigests instanceof Set) ||
@@ -63,12 +63,12 @@ export function verifiedRecallEnvelope(result, {
   const entries = [], seen = new Set();
   for (const hit of candidates(result).slice(0, 100)) {
     if (entries.length >= Math.max(0, Math.min(limit, MAX_RESULTS))) break;
-    if (!trustRecord(hit, identity, trustedDigests, now)) continue;
+    if (!trustRecord(hit, identity, trustedDigests, now, repositoryWide)) continue;
     const digest = recallDigest(hit);
     if (seen.has(digest)) continue;
     const entry = { content: hitBody(hit), sourcePath: hit.sourcePath,
       sourceGitSha: hit.sourceGitSha, revision: hit.revision,
-      expiresAt: hit.expiresAt, digest };
+      expiresAt: hit.expiresAt, digest, ...(repositoryWide ? {sourceScope: verifiedRecallScope(hit.scope)} : {}) };
     const candidate = [...entries, entry];
     if (Buffer.byteLength(candidate.map(e => e.content).join("\n")) > MAX_BYTES)
       continue;

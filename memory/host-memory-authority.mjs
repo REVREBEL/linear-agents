@@ -124,9 +124,9 @@ export async function createHostMemoryAuthority({root,job,policy,github,linear,v
       if((await loadOperatorSigningKey(root)).keyId!==selected.keyId) deny();
       return result;
     },
-    async load() {
+    async load({repositoryWide=false}={}) {
       const selected=await store();
-      const result=await selected.store.load({scope,receiptIds:[id]});
+      const result=await selected.store.load(repositoryWide ? {scope,repositoryWide:true} : {scope,receiptIds:[id]});
       if((await loadOperatorSigningKey(root)).keyId!==selected.keyId) deny();
       return result;
     }

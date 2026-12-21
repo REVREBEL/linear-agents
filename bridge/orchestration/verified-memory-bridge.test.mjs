@@ -39,6 +39,40 @@ test("trusted host reference is validated and explicitly labeled as lower-trust"
   assert.deepEqual(received[1],{issueId:"ABR-59"});
   assert.deepEqual(log,["[verified memory] injected","[verified memory] completion-hint-sent"]);
 });
+
+test("separately admitted receiver can recall another agent and issue in the same repository",async()=>{
+  const receiver={tenantId:scope.tenantId,agentId:"gemini",repositoryId:scope.repositoryId,issueId:"ABR-371"};
+  const origin={...scope,agentId:"qwen",issueId:"ABR-120"};
+  const source={...item,sourceScope:origin};
+  source.digest=recallDigest({...source,scope:origin});
+  const shared={schemaVersion:1,trust:"untrusted-reference-only",scope:receiver,entries:[source]};
+  const h=createVerifiedMemoryBridge({enabled:true,host:{
+    async getApprovedScopedRecall(){return shared;},
+    async repositoryIdForRoot(){return scope.repositoryId;},
+    async notifyIssueCompleted(){return "gemini:delivery";},
+  },logger:{log(){}}});
+  const result=await h.loadForTask({...request,agentId:receiver.agentId,issueId:receiver.issueId});
+  assert.match(result,/Approved tested note/);
+  assert.match(result,/LOWER-TRUST REFERENCE ONLY/);
+});
+
+test("shared recall rejects source provenance from another tenant or repository",async()=>{
+  for(const sourceScope of [
+    {...scope,tenantId:"foreign-tenant"},
+    {...scope,repositoryId:"REVREBEL/foreign"},
+  ]){
+    const source={...item,sourceScope};
+    source.digest=recallDigest({...source,scope:sourceScope});
+    const shared={schemaVersion:1,trust:"untrusted-reference-only",scope,
+      entries:[source]};
+    const h=createVerifiedMemoryBridge({enabled:true,host:{
+      async getApprovedScopedRecall(){return shared;},
+      async repositoryIdForRoot(){return scope.repositoryId;},
+      async notifyIssueCompleted(){},
+    },logger:{log(){}}});
+    assert.equal(await h.loadForTask(request),"");
+  }
+});
 test("foreign, mutated, expired, secret and directive references are withheld",async()=>{
   for(const variant of [
     {...envelope,scope:{...scope,agentId:"foreign"}},

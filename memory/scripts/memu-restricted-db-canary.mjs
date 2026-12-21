@@ -94,24 +94,24 @@ if(!mode){
   // A same-scope unapproved row with valid shape is deliberately preserved;
   // approved-ID filtering must stop it at the SQL boundary.
   const r=roles[0],name="bridge-"+"f".repeat(64);
-  sql("INSERT INTO memu.recall_files(id,created_at,updated_at,name,track,description,content,user_id,agent_id,embedding) SELECT 'unapproved',now(),now(),'"+name+"',track,description,content,user_id,agent_id,embedding FROM memu.recall_files WHERE name='bridge-"+items[0].id+"'; INSERT INTO memu.recall_file_segments(id,created_at,updated_at,recall_file_id,track,text,user_id,agent_id,embedding) SELECT 'unapproved-segment',now(),now(),'unapproved',track,text,user_id,agent_id,embedding FROM memu.recall_file_segments WHERE user_id='"+r.userId+"' AND agent_id='"+r.agentId+"';");
+  sql("INSERT INTO memu.recall_files(id,created_at,updated_at,name,track,description,content,user_id,agent_id,embedding) SELECT 'unapproved',now(),now(),'"+name+"',track,description,content,user_id,agent_id,embedding FROM memu.recall_files WHERE name='bridge-"+items[0].id+"'; INSERT INTO memu.recall_file_segments(id,created_at,updated_at,recall_file_id,track,text,user_id,agent_id,embedding) SELECT 'unapproved-segment',now(),now(),'unapproved',track,text,user_id,agent_id,embedding FROM memu.recall_file_segments WHERE user_id='"+r.userId+"' AND agent_id='"+r.agentId+"' AND recall_file_id=(SELECT id FROM memu.recall_files WHERE name='bridge-"+items[0].id+"');");
 }
 assert.equal(sql("SELECT count(*) FROM memu.recall_files"),"7");
 assert.equal(sql("SELECT count(*) FROM memu.recall_file_segments"),"6");
 assert.equal(sql("SELECT count(*) FROM memu.recall_files WHERE public.vector_dims(embedding)=768"),"7");
 assert.equal(sql("SELECT count(*) FROM memu.recall_file_segments WHERE public.vector_dims(embedding)=768"),"6");
 for(let i=0;i<items.length;i++){
-  const item=items[i],r=roles[i];
+  const item=items[i],r=roles[i],foreign=roles.findIndex(x=>x.userId!==r.userId);
   // Actual authenticated reader/writer sessions, not SET ROLE from a superuser.
   for(const role of [r.reader,r.writer]){
     assert.equal(sql("SELECT session_user,current_user,inet_server_addr() IS NULL",role),role+"|"+role+"|t");
-    assert.equal(sql("SELECT count(*) FROM memu.recall_files",role),i===0?"3":"1");
-    assert.equal(sql("SELECT count(*) FROM memu.recall_file_segments",role),i===0?"2":"1");
-    for(let j=0;j<items.length;j++)if(j!==i){
+    assert.equal(sql("SELECT count(*) FROM memu.recall_files",role),r.userId===roles[0].userId?"5":"1");
+    assert.equal(sql("SELECT count(*) FROM memu.recall_file_segments",role),r.userId===roles[0].userId?"4":"1");
+    for(let j=0;j<items.length;j++)if(roles[j].userId!==r.userId){
       assert.equal(sql("SELECT count(*) FROM memu.recall_files WHERE name='bridge-"+items[j].id+"'",role),"0");
       assert.equal(sql("SELECT count(*) FROM memu.recall_file_segments s JOIN memu.recall_files f ON f.id=s.recall_file_id WHERE f.name='bridge-"+items[j].id+"'",role),"0");
     }
-    rejected("SET ROLE "+roles[(i+1)%items.length].writer,role);
+    rejected("SET ROLE "+roles[foreign].writer,role);
     rejected("SELECT * FROM bridge_memory_auth.scope_login",role);
     rejected("SELECT * FROM memu.resources",role);
     rejected("ALTER TABLE memu.recall_files DISABLE ROW LEVEL SECURITY",role);
@@ -119,21 +119,21 @@ for(let i=0;i<items.length;i++){
     rejected("CREATE TABLE memu.evil(x int)",role);
     rejected("SET row_security=off; SELECT count(*) FROM memu.recall_files",role);
     // Arbitrary GUCs cannot change the session_user-bound scope.
-    assert.equal(sql("SET bridge.scope='foreign'; SELECT count(*) FROM memu.recall_files",role),i===0?"3":"1");
+    assert.equal(sql("SET bridge.scope='foreign'; SELECT count(*) FROM memu.recall_files",role),r.userId===roles[0].userId?"5":"1");
   }
   rejected("UPDATE memu.recall_files SET content='tampered'",r.reader);
   rejected("DELETE FROM memu.recall_file_segments",r.reader);
   rejected("INSERT INTO memu.recall_files SELECT * FROM memu.recall_files",r.reader);
-  rejected("UPDATE memu.recall_files SET user_id='"+roles[(i+1)%items.length].userId+"'",r.writer);
+  rejected("UPDATE memu.recall_files SET user_id='"+roles[foreign].userId+"'",r.writer);
   rejected("DELETE FROM memu.recall_files",r.writer);
-  rejected("INSERT INTO memu.recall_files(id,created_at,updated_at,name,track,description,user_id,agent_id) VALUES ('foreign',now(),now(),'bridge-"+"e".repeat(64)+"','memory','foreign','"+roles[(i+1)%items.length].userId+"','"+roles[(i+1)%items.length].agentId+"')",r.writer);
-  const foreignId=sql("SELECT id FROM memu.recall_files WHERE name='bridge-"+items[(i+1)%items.length].id+"'");
+  rejected("INSERT INTO memu.recall_files(id,created_at,updated_at,name,track,description,user_id,agent_id) VALUES ('foreign',now(),now(),'bridge-"+"e".repeat(64)+"','memory','foreign','"+roles[foreign].userId+"','"+roles[foreign].agentId+"')",r.writer);
+  const foreignId=sql("SELECT id FROM memu.recall_files WHERE name='bridge-"+items[foreign].id+"'");
   assert.match(foreignId,/^[A-Za-z0-9_-]+$/);
   rejected("INSERT INTO memu.recall_file_segments(id,created_at,updated_at,recall_file_id,track,text,user_id,agent_id) VALUES ('foreign-segment',now(),now(),'"+foreignId+"','memory','foreign','"+r.userId+"','"+r.agentId+"')",r.writer);
-  const auth=await store.load({scope:item.job.scope,receiptIds:[item.id]});
+  const auth=await store.load({scope:item.job.scope,repositoryWide:true});
   const recalled=await adapters[i].recall(auth);
-  assert.equal(recalled.entries.length,1);assert.equal(recalled.entries[0].content,item.source.content);
-  if(i!==0)await assert.rejects(adapters[i].recall(await store.load({scope:items[0].job.scope,receiptIds:[items[0].id]})));
+  assert.equal(recalled.entries.length,r.userId===roles[0].userId?3:1);assert.ok(recalled.entries.some(e=>e.content===item.source.content));
+  if(r.userId!==roles[0].userId)await assert.rejects(adapters[i].recall(await store.load({scope:items[0].job.scope,receiptIds:[items[0].id]})));
 }
 const auth=await store.load({scope:items[0].job.scope,receiptIds:[items[0].id]});
 // A valid reader must pass named preflight, while an extra otherwise harmless
@@ -229,6 +229,6 @@ if(mode==="--resume"){
     replayNoDuplicate:true,revokedReviewDenied:true,reopenedIssueDenied:true,foreignScopeDenied:true}));
 }
 
-console.log(JSON.stringify({phase:mode?"restart":"initial",scopes:5,restrictedLogins:10,
-  positiveRecalls:5,foreignScopeDenials:40,unapprovedIdFiltered:true,readerWriteDenied:true,
+console.log(JSON.stringify({phase:mode?"restart":"initial",scopes:5,restrictedLogins:new Set(roles.flatMap(r=>[r.reader,r.writer])).size,
+  positiveRecalls:5,foreignScopeDenials:roles.reduce((n,r)=>n+4*roles.filter(x=>x.userId!==r.userId).length,0),unapprovedIdFiltered:true,readerWriteDenied:true,
   writerForeignWriteDenied:true,segmentTamperDenied:true,duplicateDenied:true,uncertainCommitDenied:true,unexpectedMembershipDenied:true,nativeMemu:true,fixtureReviewEvidence:true}));

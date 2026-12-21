@@ -106,7 +106,7 @@ test("approved source authority is consumable by M5 without trusting DB provenan
       child.stdin=new PassThrough();child.stdout=new PassThrough();
       child.stderr=new PassThrough();child.kill=()=>true;
       child.stdin.on("finish",()=>setImmediate(()=>{
-        child.stdout.end(JSON.stringify([{name:"bridge-"+receipt.id,content:source.content}]));
+        child.stdout.end(JSON.stringify([{name:"bridge-"+receipt.id,agent_id:scope.agentId,content:source.content}]));
         child.emit("close",0);
       }));
       return child;
@@ -183,5 +183,14 @@ test("non-finite approval and load times fail closed", async () => {
     await assert.rejects(store.approve({receipt,source,now:NaN}), /time/);
     await store.approve({receipt,source,now});
     await assert.rejects(store.load({scope,receiptIds:[receipt.id],now:NaN}), /invalid/);
+  });
+});
+
+test("repository discovery returns signed sources across agents and issues",async()=>{
+  await fixture(async ({store})=>{
+    await store.approve({receipt,source,now});
+    const receiver={...scope,agentId:"other-agent",issueId:"OTHER-1"};
+    assert.equal((await store.load({scope:receiver,repositoryWide:true,now})).approvedSources.size,1);
+    assert.equal((await store.load({scope:{...receiver,repositoryId:"Other/repo"},repositoryWide:true,now})).approvedSources.size,0);
   });
 });

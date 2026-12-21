@@ -10,10 +10,10 @@ WITH bindings AS (
 expected_policies(name, command, md5def, table_name) AS (
  VALUES
  ('bridge_file_insert','a','8726f7b93bd443dda2df55c9a64b3885','recall_files'),
- ('bridge_file_select','r','25caa50a59a39a759f6c480eaf1f82bf','recall_files'),
+ ('bridge_file_select','r','4f1a6f29cb998a78243762e1f0db54e0','recall_files'),
  ('bridge_file_update','w','154c41d1d1b61f145a192bb96606273e','recall_files'),
  ('bridge_segment_insert','a','58abfb09beb856b443e1afa044d7a212','recall_file_segments'),
- ('bridge_segment_select','r','53e17fd0258cb7de0d9c341cf482bfed','recall_file_segments')
+ ('bridge_segment_select','r','00372511243d8fa81aee7bbc17f09a65','recall_file_segments')
 ),
 actual_policies AS (
  SELECT p.polname AS name,p.polcmd AS command,
@@ -49,16 +49,16 @@ grants_ok AS (
  ),false) AS ok FROM bindings
 ),
 scope_ok AS (
- SELECT count(*)=(SELECT 2*count(*) FROM bindings) AND
+ SELECT count(*)=(SELECT count(DISTINCT reader)+count(DISTINCT writer) FROM bindings) AND
   count(*)>0 AND bool_and(
    (kind='reader' AND EXISTS (SELECT 1 FROM bindings b WHERE b.reader=login_name
-     AND b.user_id=m.user_id AND b.agent_id=m.agent_id))
+     AND b.user_id=m.user_id AND m.agent_id IS NULL))
    OR (kind='writer' AND EXISTS (SELECT 1 FROM bindings b WHERE b.writer=login_name
      AND b.user_id=m.user_id AND b.agent_id=m.agent_id))
   ) AS ok FROM bridge_memory_auth.scope_login m
 ),
 roles_ok AS (
- SELECT count(*)=(SELECT 2+2*count(*) FROM bindings) AND
+ SELECT count(*)=(SELECT 2+count(DISTINCT reader)+count(DISTINCT writer) FROM bindings) AND
   bool_and(NOT rolsuper AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb
    AND NOT rolreplication AND
     (CASE WHEN rolname IN ('bridge_memory_reader','bridge_memory_writer')
@@ -68,7 +68,7 @@ roles_ok AS (
      OR rolname IN (SELECT reader FROM bindings UNION SELECT writer FROM bindings)
 ),
 membership_ok AS (
- SELECT count(*)=(SELECT 2*count(*) FROM bindings) AND
+ SELECT count(*)=(SELECT count(DISTINCT reader)+count(DISTINCT writer) FROM bindings) AND
   bool_and(NOT admin_option AND NOT set_option AND inherit_option AND
     ((parent.rolname='bridge_memory_reader' AND child.rolname IN
        (SELECT reader FROM bindings)) OR

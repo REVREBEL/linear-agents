@@ -238,21 +238,37 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
                      repositoryId=repo, issueId=message["issueId"])
         # Source authorization is pinned, reviewed and signed. The receiving
         # delivery is a separate, freshly admitted canonical Bridge job.
-        sources = [j for j in manifest["jobs"] if
-                   j["trustedJob"]["scope"] == scope]
-        need(len(sources) == 1 and admitted_job(manifest, sources[0]))
+        # Receiver admission is exact to its own live tenant/agent/repository/
+        # issue job. Source selection is intentionally broader: any independently
+        # admitted source job in the same tenant/repository can anchor the
+        # read-only worker, which loads all signed approvals for that repository.
+        sources = [j for j in manifest["jobs"]
+                   if j["trustedJob"]["scope"]["tenantId"] == scope["tenantId"]
+                   and j["trustedJob"]["scope"]["repositoryId"] == scope["repositoryId"]
+                   and admitted_job(manifest, j)]
+        need(bool(sources))
         need(admitted_receiver(manifest, message["jobKey"], scope))
         need(isinstance(manifest_digest, str) and len(manifest_digest) == 64)
-        source_key = sources[0]["jobKey"]
+        eligible = []
+        for source in sources:
+            current = intent.read(source["jobKey"])
+            # A source with a queued/running/reconcile intent cannot be used
+            # as a recall anchor. A confirmed source is preferred.
+            if isinstance(current, dict) and current.get("state") == "completed":
+                eligible.append((source, current))
+        need(bool(eligible))
+        source_job, current = eligible[0]
+        source_key = source_job["jobKey"]
         if scope["agentId"] == "chatgpt":
             need(source_key != message["jobKey"])
-        current = intent.read(source_key)
-        # The source intent can only be absent or completely confirmed; a
-        # new receiver cannot re-enqueue or claim authority over a write.
-        need(current is None or current["state"] == "completed")
-        if scope["agentId"] == "chatgpt":
-            need(current is not None and current["state"] == "completed")
-        return {"ok": True, "result": worker("recall", source_key, 8, manifest_digest)}
+            need(current is not None and current.get("state") == "completed")
+        result = worker("recall", source_key, 8, manifest_digest)
+        need(isinstance(result, dict) and result.get("trust") == "untrusted-reference-only")
+        # Bind the envelope to the authenticated receiver. Individual entries
+        # carry sourceScope so the Bridge can independently verify provenance.
+        result = dict(result)
+        result["scope"] = scope
+        return {"ok": True, "result": result}
     if op == "complete":
         need(set(message) == {"op", "issueId"} and type(message["issueId"]) is str
              and ISSUE.fullmatch(message["issueId"]))

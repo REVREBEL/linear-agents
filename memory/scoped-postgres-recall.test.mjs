@@ -43,7 +43,7 @@ const read = (rows,options={})=>readScopedMemuFiles({
 test("scope hashing matches M4 native memU user_id derivation",async()=>{
   const identity=nativeScopedIdentity(scope);
   const expected=createHash("sha256").update(JSON.stringify([
-    scope.tenantId,scope.repositoryId,scope.issueId,
+    scope.tenantId,scope.repositoryId,
   ])).digest("hex");
   assert.equal(identity.userId,expected);
   assert.equal(identity.agentId,"qwen-local");
@@ -53,15 +53,15 @@ test("parameterized SQL filters both parent and child scope BEFORE returning any
   const query=makeScopedRecallSql();
   assert.match(query,/BEGIN READ ONLY/);
   assert.match(query,/f\.user_id = :'scoped_user_id'/);
-  assert.match(query,/f\.agent_id = :'scoped_agent_id'/);
+  assert.doesNotMatch(query,/scoped_agent_id/);
   assert.match(query,/s\.user_id = :'scoped_user_id'/);
-  assert.match(query,/s\.agent_id = :'scoped_agent_id'/);
+  assert.match(query,/s\.agent_id = f\.agent_id/);
   assert.match(query,/f\.track = 'memory'/);
   assert.doesNotMatch(query,/\b(?:INSERT|UPDATE|DELETE|DROP|CREATE)\s+/i);
 });
 test("only exact approved and source-digested matching DB content is returned",async()=>{
   const result=await read([
-    {name:"bridge-"+receipt,content:approved.content},
+    {name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content},
     {name:"bridge-"+"c".repeat(64),content:"untrusted"},
   ]);
   assert.equal(result.trust,"untrusted-reference-only");
@@ -70,19 +70,19 @@ test("only exact approved and source-digested matching DB content is returned",a
   assert.equal(result.entries[0].sourceGitSha,approved.sourceGitSha);
 });
 test("DB text mutation, forged provenance and foreign approved scope all fail closed",async()=>{
-  const corrupt=await read([{name:"bridge-"+receipt,content:approved.content+" contaminated"}]);
+  const corrupt=await read([{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content+" contaminated"}]);
   assert.equal(corrupt.entries.length,0);
-  const foreign=await read([{name:"bridge-"+receipt,content:approved.content}],
+  const foreign=await read([{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content}],
     {approvedSources:new Map([[receipt,{...approved,scope:{...scope,tenantId:"foreign"}}]])});
   assert.equal(foreign.entries.length,0);
-  const stale=await read([{name:"bridge-"+receipt,content:approved.content}],
+  const stale=await read([{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content}],
     {trustedDigests:new Set(["c".repeat(64)])});
   assert.equal(stale.entries.length,0);
 });
 test("scope query args use direct process, private DB socket and bounded output",async()=>{
   let invoked=0;
-  const result=await read([{name:"bridge-"+receipt,content:approved.content}],
-    {spawnImpl:fakePsql([{name:"bridge-"+receipt,content:approved.content}],
+  const result=await read([{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content}],
+    {spawnImpl:fakePsql([{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content}],
       (binary,argv,opts)=>{
         invoked++;
         assert.equal(binary,"/usr/bin/psql");
@@ -90,7 +90,7 @@ test("scope query args use direct process, private DB socket and bounded output"
         assert.equal(opts.env.PGHOST,"/var/run/postgresql");
         assert.equal(opts.env.PGDATABASE,"agent_memory");
         assert.ok(argv.includes("scoped_user_id="+nativeScopedIdentity(scope).userId));
-        assert.ok(argv.includes("scoped_agent_id=qwen-local"));
+        assert.match(opts.env.PGUSER,/^bmr_[0-9a-f]{56}$/);
         assert.ok(!argv.join(" ").includes("tenant-1"));
       })});
   assert.equal(invoked,1);
@@ -131,4 +131,13 @@ test("M4 prepared write and M5 authorized read use identical native identity",()
   });
   assert.equal(result.user.user_id,nativeScopedIdentity(scope).userId);
   assert.equal(result.user.agent_id,nativeScopedIdentity(scope).agentId);
+});
+
+test("shared recall preserves provenance across agents and issues but excludes other repositories",async()=>{
+  const rows=[{name:"bridge-"+receipt,agent_id:scope.agentId,content:approved.content}];
+  const receiver={...scope,agentId:"other-agent",issueId:"ABR-999"};
+  const result=await read(rows,{scope:receiver});
+  assert.equal(result.entries.length,1);
+  assert.deepEqual(result.entries[0].sourceScope,scope);
+  assert.equal((await read(rows,{scope:{...receiver,repositoryId:"Other/repo"}})).entries.length,0);
 });

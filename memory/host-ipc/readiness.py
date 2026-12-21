@@ -230,12 +230,13 @@ def scope_bindings(manifest):
     for record in manifest["jobs"]:
         scope = record["trustedJob"]["scope"]
         user = hashlib.sha256(json.dumps([scope["tenantId"],
-            scope["repositoryId"], scope["issueId"]],
+            scope["repositoryId"]],
             ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
         agent = scope["agentId"]
         suffix = hashlib.sha256(json.dumps([user, agent], ensure_ascii=False,
             separators=(",", ":")).encode()).hexdigest()[:56]
-        roles = ("bmr_" + suffix,"bmw_" + suffix)
+        reader_suffix = hashlib.sha256(json.dumps([user], separators=(",", ":")).encode()).hexdigest()[:56]
+        roles = ("bmr_" + reader_suffix,"bmw_" + suffix)
         bindings[roles] = dict(reader=roles[0],writer=roles[1],
                               user_id=user,agent_id=agent)
     return list(bindings.values())
