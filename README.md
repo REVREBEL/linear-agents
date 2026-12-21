@@ -720,3 +720,13 @@ accuracy rather than a guessed score. The report requires
 `EVENT_INTELLIGENCE_MODE=shadow` and `EVENT_INTELLIGENCE_REPLAY_ROOT`;
 details live in
 [ABR-18 shadow model documentation](agents/bridge/event-intelligence/SHADOW-MODEL.md).
+
+### ABR-135 — authenticated ChatGPT reviewer memory
+
+The human ChatGPT review inbox can be explicitly enabled without a browser
+or ChatGPT CLI. Its durable, provider-verified reviewer admissions are
+distinct from coding jobs and can receive independently signed, same-scope
+memory through the existing root Memory Authority. The reviewer uses unique
+issue-bound claim and outcome challenges, canonical checkout paths, and the
+M14 CI Bridge regression suite. See the
+[reviewer memory rollout and acceptance procedure](docs/UBUNTU_CHATGPT_REVIEW_HARNESS.md#abr-135-human-reviewer-memory).

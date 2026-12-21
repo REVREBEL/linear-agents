@@ -4,6 +4,11 @@ on:
     paths:
       - "memory/host-ipc/**"
       - "bridge/server/agent-bridge-runtime.mjs"
+      - "bridge/orchestration/review-*.mjs"
+      - "bridge/handlers/review-routes.mjs"
+      - "integrations/github-events.mjs"
+      - "linear-agent-bridge/github-events.mjs"
+      - "scripts/linux/op-service-exec.py"
       - "bridge/server/runtime-project-root.mjs"
       - "bridge/server/runtime-project-root.test.mjs"
       - "scripts/linux/launch-sealed-bridge.sh"
@@ -15,6 +20,11 @@ on:
     paths:
       - "memory/host-ipc/**"
       - "bridge/server/agent-bridge-runtime.mjs"
+      - "bridge/orchestration/review-*.mjs"
+      - "bridge/handlers/review-routes.mjs"
+      - "integrations/github-events.mjs"
+      - "linear-agent-bridge/github-events.mjs"
+      - "scripts/linux/op-service-exec.py"
       - "bridge/server/runtime-project-root.mjs"
       - "bridge/server/runtime-project-root.test.mjs"
       - "scripts/linux/launch-sealed-bridge.sh"
@@ -35,6 +45,10 @@ jobs:
         run: python3 -m unittest discover -s memory/host-ipc -p 'test_*.py' -v
       - name: Node signed-job policy and standalone client Unix fixture
         run: node --test memory/host-ipc/*.test.mjs
+      - name: Full Bridge regression suite including the authenticated reviewer
+        run: npm run bridge:test
+      - name: Reviewer credential handoff regression
+        run: python3 -m unittest scripts.test-notebooklm-service-exec.ServiceCredentialHandoffTests.test_reviewer_settings_and_sealed_credentials_are_forwarded
       - name: Source and data split, shell and systemd preflight
         run: |
           node --test bridge/server/runtime-project-root.test.mjs

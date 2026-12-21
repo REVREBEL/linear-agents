@@ -178,6 +178,33 @@ class AuthorizationTests(unittest.TestCase):
                         worker=lambda *args:self.fail("foreign scope reached worker"),
                         manifest_digest="c"*64)
 
+
+    def test_reviewer_recall_requires_distinct_receiver_and_completed_source_intent(self):
+        config=fixture()
+        config["reviewer"]={"linearUserId":"11111111-1111-4111-8111-111111111111","githubLogin":"reviewer"}
+        source="chatgpt-review:"+"a"*64
+        receiver="chatgpt-review:"+"b"*64
+        config["jobs"][0]["jobKey"]=source
+        config["jobs"][0]["trustedJob"]["jobId"]="a"*64
+        config["jobs"][0]["trustedJob"]["scope"]["agentId"]="chatgpt"
+        server.checked_manifest(config)
+        request={"op":"recall","tenantId":"workspace","agentId":"chatgpt",
+                 "repositoryRoot":"/opt/services/agent-bridge","issueId":ISSUE,"jobKey":receiver}
+        calls=[]
+        with patch.object(server,"admitted_receiver",return_value=True):
+            with patch.object(server.intent,"read",return_value=None):
+                with self.assertRaises(server.Refused):
+                    server.dispatch(request,config,worker=lambda *args:self.fail("missing intent"),manifest_digest="a"*64)
+            with patch.object(server.intent,"read",return_value={"state":"completed"}):
+                with self.assertRaises(server.Refused):
+                    server.dispatch({**request,"jobKey":source},config,worker=lambda *args:self.fail("same source"),manifest_digest="a"*64)
+                result=server.dispatch(request,config,worker=lambda *args:calls.append(args) or {},manifest_digest="a"*64)
+                self.assertTrue(result["ok"])
+        self.assertEqual(calls,[("recall",source,8,"a"*64)])
+        del config["reviewer"]
+        with self.assertRaises(server.Refused):
+            server.checked_manifest(config)
+
     def test_repo_mapping_independently_pinned(self):
         self.assertEqual(server.dispatch({"op": "repo",
             "repositoryRoot": "/opt/services/agent-bridge"}, self.config),

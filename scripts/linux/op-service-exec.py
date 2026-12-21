@@ -3,6 +3,7 @@
 import ctypes
 import fcntl
 import grp
+import json
 import os
 import pwd
 import socket
@@ -36,11 +37,11 @@ USERS = {
 }
 
 
-def create_inherited_secret_fd(secret):
+def create_inherited_secret_fd(secret, label='notebooklm-authority'):
     """Pass a secret to the Bridge process without placing it in child env."""
     if not hasattr(os, 'memfd_create'):
         raise RuntimeError('MEMFD_SECRET_HANDOFF_UNAVAILABLE')
-    fd = os.memfd_create('notebooklm-authority', os.MFD_ALLOW_SEALING)
+    fd = os.memfd_create(label, os.MFD_ALLOW_SEALING)
     try:
         os.write(fd, secret.encode('utf-8'))
         os.lseek(fd, 0, os.SEEK_SET)
@@ -101,7 +102,22 @@ def main():
     env.update((key, os.environ[key]) for key in wanted)
     inherited_fd = None
     admission_fd = None
+    reviewer_fd = None
     if service == 'agent-bridge':
+        # Optional reviewer-only credentials from the canonical environment.
+        # Keep them out of every child environment and pass once by sealed FD.
+        reviewer_settings = (
+            'CHATGPT_REVIEW_MODE', 'CHATGPT_REVIEW_MEMORY_ENABLED',
+            'CHATGPT_REVIEW_LINEAR_USER_ID', 'CHATGPT_REVIEW_GITHUB_LOGIN',
+            'CHATGPT_REVIEW_NOTIFY_MODE', 'CHATGPT_REVIEW_LINEAR_TEAM_ID',
+            'BRIDGE_VERIFIED_MEMORY_ENABLED',
+        )
+        env.update((key, os.environ[key]) for key in reviewer_settings if key in os.environ)
+        review_keys = ('CHATGPT_REVIEW_INBOX_TOKEN', 'CHATGPT_REVIEW_GITHUB_TOKEN')
+        reviewer_secrets = {key: os.environ[key] for key in review_keys if os.environ.get(key)}
+        if len(reviewer_secrets) == len(review_keys):
+            reviewer_fd = create_inherited_secret_fd(json.dumps(reviewer_secrets), 'chatgpt-reviewer')
+            env['CHATGPT_REVIEW_CREDENTIAL_FD'] = str(reviewer_fd)
         secret = os.environ.get('NOTEBOOKLM_AUTHORITY_SECRET')
         if secret:
             inherited_fd = create_inherited_secret_fd(secret)
@@ -134,6 +150,8 @@ def main():
             os.close(inherited_fd)
         if admission_fd is not None:
             os.close(admission_fd)
+        if reviewer_fd is not None:
+            os.close(reviewer_fd)
 
 
 if __name__ == '__main__':

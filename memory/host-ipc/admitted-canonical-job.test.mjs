@@ -37,3 +37,34 @@ test("exact canonical admission and scoped task are required",async()=>{
   }
   assert.equal(await admittedCanonicalJob({...config,ledgerRoot:"/tmp"},record,fixture()),false);
 });
+
+test("human reviewer source requires exact root-pinned principal, reviewed head and verified delivery",async()=>{
+  const user="11111111-1111-4111-8111-111111111111",project="22222222-2222-4222-8222-222222222222",
+    rid="a".repeat(64),key="chatgpt-review:"+rid,sha="b".repeat(40);
+  const scope={...record.trustedJob.scope,agentId:"chatgpt"};
+  const pin={jobKey:key,trustedJob:{jobId:rid,scope,prNumber:9,headSha:sha}};
+  const c={...config,reviewer:{linearUserId:user,githubLogin:"reviewer"}};
+  const time=new Date().toISOString();
+  const source={role:"chatgpt-user-review",reviewId:rid,state:"reviewed",repository:scope.repositoryId,
+    reviewer:user,originalIssueId:scope.issueId,summary:"verified",number:9,prUrl:"https://github.com/"+scope.repositoryId+"/pull/9",headSha:sha,
+    claimedAt:time,projectIds:[project],reviewSession:{version:1,jobKey:key,linearUserId:user,
+      proofCommentId:project,challengeDigest:"c".repeat(64),projectId:project,scope,repositoryRoot:root,headSha:sha},
+    delivery:{githubReviewedCommit:sha,githubReviewer:"reviewer",githubReviewId:8,
+      verifiedAt:time,githubSubmittedAt:time},
+    completionProof:{linearUserId:user,commentId:user,challengeDigest:"d".repeat(64),
+      payloadDigest:createHash("sha256").update(JSON.stringify({status:"reviewed",summary:"verified",githubReviewId:8})).digest("hex")}};
+  const read=async filename=>{
+    assert.equal(filename,ledgerRoot.replace(/job-state$/,"github-events/review-inbox/")+rid+".json");
+    return structuredClone(source);
+  };
+  assert.equal(await admittedCanonicalJob(c,pin,{read}),true);
+  assert.equal(await admittedCanonicalJob(config,pin,{read}),false);
+  for(const mutate of [
+    x=>x.state="claimed",x=>x.reviewSession.scope.issueId="foreign",x=>x.reviewer="foreign",
+    x=>x.reviewSession.linearUserId="foreign",x=>x.delivery.githubReviewer="other",x=>x.originalIssueId="foreign",x=>x.completionProof.payloadDigest="e".repeat(64),
+    x=>x.delivery.githubSubmittedAt="2000-01-01T00:00:00Z",x=>x.headSha="d".repeat(40),
+  ]){
+    const changed=structuredClone(source); mutate(changed);
+    assert.equal(await admittedCanonicalJob(c,pin,{read:async()=>changed}),false);
+  }
+});

@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import json
+from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE_PATH = Path(__file__).parent / 'linux/op-service-exec.py'
@@ -17,6 +20,41 @@ SPEC.loader.exec_module(EXEC)
 
 
 class ServiceCredentialHandoffTests(unittest.TestCase):
+    def test_reviewer_settings_and_sealed_credentials_are_forwarded(self):
+        source = {key: 'fixture' for key in EXEC.SECRETS['agent-bridge']}
+        source.update(CHATGPT_REVIEW_MODE='inbox', CHATGPT_REVIEW_MEMORY_ENABLED='true',
+                      BRIDGE_VERIFIED_MEMORY_ENABLED='true', CHATGPT_REVIEW_LINEAR_USER_ID='fixture-user',
+                      CHATGPT_REVIEW_GITHUB_LOGIN='fixture-reviewer',
+                      CHATGPT_REVIEW_NOTIFY_MODE='linear', CHATGPT_REVIEW_LINEAR_TEAM_ID='fixture-team',
+                      CHATGPT_REVIEW_INBOX_TOKEN='fixture-inbox-token',
+                      CHATGPT_REVIEW_GITHUB_TOKEN='fixture-github-token', UNAPPROVED='secret')
+        user = SimpleNamespace(pw_uid=1234, pw_gid=1234, pw_dir='/fixture', pw_name='agent-bridge')
+        def mock_handoff(secret, label):
+            self.assertEqual(label, 'chatgpt-reviewer')
+            fd, writer = os.pipe()
+            os.write(writer, secret.encode())
+            os.close(writer)
+            return fd
+        def check_exec(command, args, env):
+            for key in source:
+                if key.startswith(('CHATGPT_REVIEW_', 'BRIDGE_VERIFIED_MEMORY_')) and not key.endswith('_TOKEN'):
+                    self.assertEqual(env[key], source[key])
+            self.assertNotIn('UNAPPROVED', env)
+            fd = int(env['CHATGPT_REVIEW_CREDENTIAL_FD'])
+            keys = ('CHATGPT_REVIEW_INBOX_TOKEN', 'CHATGPT_REVIEW_GITHUB_TOKEN')
+            self.assertEqual(json.loads(os.read(fd, 4096)), {key: source[key] for key in keys})
+            for key in keys:
+                self.assertNotIn(key, env)
+        with patch.dict(os.environ, source, clear=True), patch.object(sys, 'argv', ['exec', 'agent-bridge', '--', 'fixture']), \
+             patch.object(os, 'geteuid', return_value=0), patch.object(pwd, 'getpwnam', return_value=user), \
+             patch.object(os, 'initgroups'), patch.object(os, 'setgid'), patch.object(os, 'setuid'), \
+             patch.object(EXEC.ctypes, 'CDLL', return_value=SimpleNamespace(prctl=lambda *args: 0)), \
+             patch.object(EXEC, 'create_inherited_secret_fd', side_effect=mock_handoff) as handoff, \
+             patch.object(os, 'execvpe', side_effect=check_exec) as execute:
+            EXEC.main()
+            execute.assert_called_once()
+            handoff.assert_called_once()
+
     def test_authority_secret_is_handed_off_by_inheritable_memfd(self):
         secret = 'unit-test-secret-not-an-environment-value'
         fd = EXEC.create_inherited_secret_fd(secret)

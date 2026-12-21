@@ -92,3 +92,16 @@ before returning a durable 202. Its response explicitly reports
 so an accepted notification is not mistaken for a launched or finished
 review. Default `off` preserves existing route ordering and behavior.
 The approved source is not auto-deployed or activated by merging.
+
+## ABR-135 — reviewer memory opt-in
+
+`CHATGPT_REVIEW_MEMORY_ENABLED=true` requires inbox mode, the existing
+protected verified-memory client, configured human Linear user UUID and
+GitHub login, and isolated reviewer credentials. In production the reviewed
+1Password launcher passes the two optional credentials on a sealed inherited
+descriptor; the server consumes it before handling requests and never
+passes the tokens to coding children. Explicit inbox-only code-review
+routing needs no conversation URL and never starts browser handoff. The
+coding role and historic review modes remain independent. When reviewer
+memory is enabled, legacy browser routes are strictly excluded; managed
+inbox consumers can still support the feature-off legacy route.

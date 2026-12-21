@@ -164,3 +164,15 @@ the index inode and its ACL.
 MainPID's sealed Node entrypoint and actual service PATH. It reports
 `releaseReady=false` until the independent protected binding, native
 isolation, provider canaries and recovery acceptance are established.
+
+## ABR-135 — reviewer credential injection
+
+The reviewed `op-service-exec.py` launcher optionally obtains
+`CHATGPT_REVIEW_INBOX_TOKEN` and `CHATGPT_REVIEW_GITHUB_TOKEN` from the
+canonical 1Password Environment together and passes them in a sealed
+inherited descriptor to the Bridge. Unconfigured installations preserve
+the default-off behavior. Never put the tokens in runtime.env, Git, CLI
+arguments, or a coding agent environment. The explicit non-secret reviewer
+mode, identity, notification settings and verified-memory enablement flags
+are forwarded from the service environment by the launcher. The human reviewer memory flag
+fails startup if the protected descriptor or required configuration is absent.

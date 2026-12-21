@@ -54,7 +54,7 @@ export function createSubmissionPublicationAdapters({gitPreflight,githubBroker,l
   }
   async function publishGitHub(c){
     const {p,client}=await githubContext(c);
-    if(!client.createPull||!resolveGithubReviewDestination(reviewRoutingConfig,c.scope.repository).ok)throw fail();
+    if(!client.createPull||!resolveGithubReviewDestination(reviewRoutingConfig,c.scope.repository,{allowInbox:true}).ok)throw fail();
     await verifiedGit(c);
     let pr=await client.findOpenPull();
     if(!pr){
@@ -94,15 +94,15 @@ export function createSubmissionPublicationAdapters({gitPreflight,githubBroker,l
     inspectGit:verifiedGit,publishGitHub,
     postLinear:async c=>{await ready(c);return linearWorker.postLinear(atReadyBoundary(c));},
     moveInReview:async c=>{
-      if(!resolveGithubReviewDestination(reviewRoutingConfig,c.scope.repository).ok)throw fail();
+      if(!resolveGithubReviewDestination(reviewRoutingConfig,c.scope.repository,{allowInbox:true}).ok)throw fail();
       await ready(c);return linearWorker.moveInReview(atReadyBoundary(c));
     },
     async queueReview(c){
       await ready(c);
-      const event=eventFor(c),destination=resolveGithubReviewDestination(reviewRoutingConfig,event.repository);
+      const event=eventFor(c),destination=resolveGithubReviewDestination(reviewRoutingConfig,event.repository,{allowInbox:true});
       if(!destination.ok)throw fail();
       await c.authorize();
-      await reviewInbox.enqueue(event,{source:'chatgpt',destination});
+      await reviewInbox.enqueue(event,{source:'chatgpt',destination,originalIssueId:c.scope.issueId});
       return observeQueue(c);
     },
     closeSession:async c=>{await observeQueue(c);return linearWorker.closeSession(Object.freeze({...c,

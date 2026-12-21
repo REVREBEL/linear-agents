@@ -123,3 +123,21 @@ privileged worker always receives the original source key and current
 manifest digest, never the caller-provided receiver key, so no fresh session
 can trigger another promotion or bypass signed source verification. Unknown,
 failed, missing, mismatched and foreign-scoped receivers fail closed.
+
+## ABR-135 — canonical human reviewer admissions
+
+An optional root-manifest `reviewer` object pins exactly `linearUserId` and
+`githubLogin`. A source with agentId `chatgpt` must use
+`chatgpt-review:<64-hex-reviewId>` and jobId equal to the review ID. It is
+validated in the existing runtime review inbox, not the CLI job ledger.
+Both Python IPC and the sealed Node worker require the reviewed state,
+same pinned principal, four-part scope, mapped repository root, exact PR
+number and SHA, original issue pin, distinct outcome-specific proof digest,
+and a published reviewer receipt strictly after admission with exact timestamps. The root
+worker still independently checks actual PR merge, permitted reviewer, CI,
+Linear completion, source bytes, signed approval and restricted native
+persistence. A receiver must be a distinct fresh claimed review in the
+same scope, with the pinned principal and actual durable claim proof.
+Recall requires a completed root intent and cannot reuse the source
+delivery or initiate promotion. Root PID/release checks remain mandatory.
+Non-reviewer manifest entries retain the existing canonical job checks.

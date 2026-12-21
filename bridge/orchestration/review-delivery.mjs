@@ -33,7 +33,10 @@ export async function verifyPublishedGithubReview(record, evidence, {
     throw Error("Review task is stale; enqueue a review for the current head");
   if (review.id !== reviewId || !REVIEW_STATES.has(review.state) || !review.submitted_at ||
       review.user?.login?.toLowerCase() !== reviewerLogin.toLowerCase() ||
-      review.commit_id?.toLowerCase() !== record.headSha.toLowerCase())
+      review.commit_id?.toLowerCase() !== record.headSha.toLowerCase() ||
+      (record.reviewSession && (!Number.isFinite(Date.parse(review.submitted_at)) ||
+        !Number.isFinite(Date.parse(record.claimedAt)) ||
+        Date.parse(review.submitted_at) < Date.parse(record.claimedAt))))
     throw Error("No published review by the configured reviewer for this PR head");
   return {
     githubReviewId: reviewId,
@@ -41,6 +44,7 @@ export async function verifyPublishedGithubReview(record, evidence, {
     githubReviewState: review.state,
     githubReviewedCommit: review.commit_id,
     githubReviewer: review.user.login,
+    ...(record.reviewSession ? {githubSubmittedAt:review.submitted_at} : {}),
     verifiedAt: new Date().toISOString(),
   };
 }

@@ -59,7 +59,12 @@ export async function recordGithubEvent(baseDir, event, source) {
   return { journal, record };
 }
 
-export function resolveGithubReviewDestination(config, repository) {
+export function isInboxReviewRole(role) {
+  return role?.provider === "chatgpt" && role.conversationMode === "inbox" &&
+    role.autoSend === false && role.conversationUrl === undefined &&
+    role.projectUrl === undefined && role.conversationId === undefined;
+}
+export function resolveGithubReviewDestination(config, repository, {inboxOnly = false, allowInbox = false} = {}) {
   if (!config || typeof config !== "object" || !config.projects || typeof repository !== "string") {
     return { ok: false, error: "Invalid GitHub review routing input" };
   }
@@ -69,6 +74,11 @@ export function resolveGithubReviewDestination(config, repository) {
     const mappedRepository = project.repository || config.initiatives?.[project.initiativeId]?.repository;
     const review = project.codeReview;
     if (mappedRepository !== repository || !review || review.provider !== "chatgpt") continue;
+    if ((inboxOnly || allowInbox) && isInboxReviewRole(review)) {
+      candidates.push({projectId,conversationUrl:null});
+      continue;
+    }
+    if (inboxOnly) continue;
     const conversationUrl = review.conversationUrl || review.projectUrl;
     if (review.conversationMode !== "reuse-existing" || review.autoSend !== true || typeof conversationUrl !== "string") continue;
     try {
