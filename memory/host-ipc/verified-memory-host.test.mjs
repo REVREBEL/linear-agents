@@ -59,8 +59,7 @@ test("client sends only bounded operation metadata and decodes UTF-8 response",a
     assert.equal(await host.notifyIssueCompleted({issueId:"ABR-59"}),"qwen:delivery");
     assert.deepEqual(events,[
       {op:"repo",repositoryRoot:"/approved/route"},
-      {op:"recall",tenantId:"tenant",agentId:"qwen",repositoryRoot:"/approved/route",
-       issueId:"ABR-59",jobKey:"qwen:delivery"},
+      {op:"recall",repositoryRoot:"/approved/route",jobKey:"qwen:delivery"},
       {op:"complete",issueId:"ABR-59"},
     ]);
   };

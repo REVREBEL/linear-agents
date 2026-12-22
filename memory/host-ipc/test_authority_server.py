@@ -11,10 +11,11 @@ SOURCE = pathlib.Path(__file__).with_name("authority-server.py")
 spec = importlib.util.spec_from_file_location("authority_server", SOURCE)
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
-from admission import admitted_job, admitted_receiver
+from admission import admitted_job, admitted_receiver, admitted_receiver_scope
 from integrity import reviewed_checkout, trusted_tree, trusted_release_file
 server.admitted_job = admitted_job
 server.admitted_receiver = admitted_receiver
+server.admitted_receiver_scope = admitted_receiver_scope
 server.reviewed_checkout = reviewed_checkout
 server.trusted_tree = trusted_tree
 server.trusted_release_file = trusted_release_file
@@ -80,9 +81,12 @@ class AuthorizationTests(unittest.TestCase):
         self.admission_patch = patch.object(server, "admitted_job", return_value=True)
         self.admission_patch.start()
         self.addCleanup(self.admission_patch.stop)
-        self.receiver_patch = patch.object(server, "admitted_receiver",
-            side_effect=lambda config, key, scope: key == "qwen:delivery-id" and
-            scope == config["jobs"][0]["trustedJob"]["scope"])
+        self.receiver_patch = patch.object(server, "admitted_receiver_scope",
+            side_effect=lambda config, key, root:
+                ({"tenantId":"workspace","agentId":"qwen","repositoryId":REPO,"issueId":ISSUE}
+                 if key=="qwen:delivery-id" and root=="/opt/services/agent-bridge" else
+                 {"tenantId":"workspace","agentId":"gemini","repositoryId":REPO,"issueId":"ABR-371"}
+                 if key=="gemini:new-delivery" and root=="/opt/services/agent-bridge" else None))
         self.receiver_patch.start()
         self.addCleanup(self.receiver_patch.stop)
 
@@ -92,16 +96,15 @@ class AuthorizationTests(unittest.TestCase):
         def work(*args):
             work_calls.append(args)
             return {"schemaVersion": 1, "trust": "untrusted-reference-only", "entries": []}
-        request = {"op": "recall", "tenantId": "workspace", "agentId": "qwen",
-                   "repositoryRoot": "/opt/services/agent-bridge", "issueId": ISSUE,
+        request = {"op": "recall", "repositoryRoot": "/opt/services/agent-bridge",
                    "jobKey": "qwen:delivery-id"}
         with patch.object(server.intent, "read", return_value={"state":"completed"}):
             self.assertTrue(server.dispatch(request, self.config, worker=work,
                                              manifest_digest="a"*64)["ok"])
         self.assertEqual(work_calls, [("recall", "qwen:delivery-id", 8, "a"*64)])
         for k, v in [("tenantId", "other"), ("agentId", "other"),
-                     ("repositoryRoot", "/opt/services/agent-bridge/other"), ("issueId", "ABR-60"),
-                     ("jobKey", "other:delivery-id")]:
+                     ("repositoryRoot", "/opt/services/agent-bridge/other"),
+                     ("issueId", "ABR-60"), ("jobKey", "other:delivery-id")]:
             with self.subTest(key=k):
                 with self.assertRaises(server.Refused):
                     server.dispatch({**request, k: v}, self.config, worker=work, manifest_digest="a"*64)
@@ -113,9 +116,8 @@ class AuthorizationTests(unittest.TestCase):
     def test_completed_signed_recall_survives_bridge_pid_repin_without_write_replay(self):
         # The original intent has the old manifest digest from before restart.
         # The worker must get the current digest and still verify signed data.
-        request = {"op": "recall", "tenantId": "workspace", "agentId": "qwen",
-                   "repositoryRoot": "/opt/services/agent-bridge",
-                   "issueId": ISSUE, "jobKey": "qwen:delivery-id"}
+        request = {"op": "recall", "repositoryRoot": "/opt/services/agent-bridge",
+                   "jobKey": "qwen:delivery-id"}
         calls = []
         def verified_worker(*args):
             calls.append(args)
@@ -152,11 +154,10 @@ class AuthorizationTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_followon_receiver_can_read_same_repository_across_agents_and_issues(self):
-        request = {"op":"recall", "tenantId":"workspace", "agentId":"gemini",
-                   "repositoryRoot":"/opt/services/agent-bridge", "issueId":"ABR-371",
+        request = {"op":"recall", "repositoryRoot":"/opt/services/agent-bridge",
                    "jobKey":"gemini:new-delivery"}
         called=[]
-        with patch.object(server, "admitted_receiver", return_value=True), \
+        with patch.object(server, "admitted_receiver_scope", return_value={"tenantId":"workspace","agentId":"gemini","repositoryId":REPO,"issueId":"ABR-371"}), \
              patch.object(server.intent, "read", return_value={"state":"completed"}):
             result=server.dispatch(request,self.config,
                 worker=lambda *args: called.append(args) or
@@ -165,22 +166,17 @@ class AuthorizationTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(called, [("recall","qwen:delivery-id",8,"c"*64)])
 
-        # Agent and issue are provenance, not repository read boundaries.
-        for name,value in (("agentId","other-agent"),("issueId","ABR-60")):
-            with self.subTest(name=name), patch.object(server,"admitted_receiver",return_value=True), \
-                 patch.object(server.intent,"read",return_value={"state":"completed"}):
-                self.assertTrue(server.dispatch({**request,name:value},self.config,
-                    worker=lambda *args:{"trust":"untrusted-reference-only","entries":[]},manifest_digest="c"*64)["ok"])
 
         # Tenant and repository boundaries remain strict.
-        for name,value in (("tenantId","other-tenant"),("repositoryRoot","/tmp/foreign")):
-            with self.subTest(name=name), patch.object(server,"admitted_receiver",return_value=True):
+        for name,value in (("tenantId","other-tenant"),("agentId","forged-agent"),
+                           ("issueId","ABR-60"),("repositoryRoot","/tmp/foreign")):
+            with self.subTest(name=name), patch.object(server,"admitted_receiver_scope",return_value={"tenantId":"workspace","agentId":"gemini","repositoryId":REPO,"issueId":"ABR-371"}):
                 with self.assertRaises(server.Refused):
                     server.dispatch({**request,name:value},self.config,
                         worker=lambda *args:self.fail("foreign repository reached worker"),
                         manifest_digest="c"*64)
 
-        with patch.object(server,"admitted_receiver",return_value=False):
+        with patch.object(server,"admitted_receiver_scope",return_value=None):
             with self.assertRaises(server.Refused):
                 server.dispatch(request,self.config,
                     worker=lambda *args:self.fail("unadmitted receiver reached worker"),
@@ -196,10 +192,9 @@ class AuthorizationTests(unittest.TestCase):
         config["jobs"][0]["trustedJob"]["jobId"]="a"*64
         config["jobs"][0]["trustedJob"]["scope"]["agentId"]="chatgpt"
         server.checked_manifest(config)
-        request={"op":"recall","tenantId":"workspace","agentId":"chatgpt",
-                 "repositoryRoot":"/opt/services/agent-bridge","issueId":ISSUE,"jobKey":receiver}
+        request={"op":"recall","repositoryRoot":"/opt/services/agent-bridge","jobKey":receiver}
         calls=[]
-        with patch.object(server,"admitted_receiver",return_value=True):
+        with patch.object(server,"admitted_receiver_scope",return_value={"tenantId":"workspace","agentId":"chatgpt","repositoryId":REPO,"issueId":ISSUE}):
             with patch.object(server.intent,"read",return_value=None):
                 with self.assertRaises(server.Refused):
                     server.dispatch(request,config,worker=lambda *args:self.fail("missing intent"),manifest_digest="a"*64)

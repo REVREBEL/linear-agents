@@ -45,8 +45,8 @@ export async function createVerifiedMemoryBridgeHost(){
       if(typeof reply.repositoryId!=="string")throw deny();
       return reply.repositoryId;
     },
-    async getApprovedScopedRecall({tenantId,agentId,repositoryRoot,issueId,jobKey}={}){
-      const reply=await call({op:"recall",tenantId,agentId,repositoryRoot,issueId,jobKey},11000);
+    async getApprovedScopedRecall({repositoryRoot,jobKey}={}){
+      const reply=await call({op:"recall",repositoryRoot,jobKey},11000);
       if(!reply.result||typeof reply.result!=="object")throw deny();
       return reply.result;
     },

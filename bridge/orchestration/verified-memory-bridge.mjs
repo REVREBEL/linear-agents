@@ -68,7 +68,7 @@ export function createVerifiedMemoryBridge({host,enabled=false,logger=console,ti
           Math.min(timeoutMs,1500));
         if(!REPO.test(repositoryId||"")){metric("denied");return "";}
         const result=await bounded(()=>host.getApprovedScopedRecall(Object.freeze({
-          tenantId,agentId,repositoryRoot,issueId,jobKey})));
+          repositoryRoot,jobKey})));
         if(result==null){metric("miss");return "";}
         const scope=result.scope;
         if(!scopeMatches(scope,{tenantId,agentId,repositoryId,issueId})||

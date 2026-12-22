@@ -51,9 +51,9 @@ def sealed_code_before_import():
 
 def load_helpers():
     sealed_code_before_import()
-    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job, admitted_receiver
+    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job, admitted_receiver_scope
     from integrity import reviewed_checkout, trusted_tree, trusted_release_file
-    from admission import admitted_job, admitted_receiver
+    from admission import admitted_job, admitted_receiver_scope
     global intent
     import intent
 
@@ -230,12 +230,12 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
         need(value is not None)
         return {"ok": True, "repositoryId": value}
     if op == "recall":
-        need(set(message) == {"op", "tenantId", "agentId", "repositoryRoot", "issueId", "jobKey"})
-        need(all(type(message[k]) is str for k in message if k != "op"))
+        need(set(message) == {"op", "repositoryRoot", "jobKey"})
+        need(type(message["repositoryRoot"]) is str and type(message["jobKey"]) is str)
         repo = repos.get(message["repositoryRoot"])
         need(repo is not None)
-        scope = dict(tenantId=message["tenantId"], agentId=message["agentId"],
-                     repositoryId=repo, issueId=message["issueId"])
+        scope = admitted_receiver_scope(manifest, message["jobKey"], message["repositoryRoot"])
+        need(isinstance(scope, dict) and scope.get("repositoryId") == repo)
         # Source authorization is pinned, reviewed and signed. The receiving
         # delivery is a separate, freshly admitted canonical Bridge job.
         # Receiver admission is exact to its own live tenant/agent/repository/
@@ -247,7 +247,6 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
                    and j["trustedJob"]["scope"]["repositoryId"] == scope["repositoryId"]
                    and admitted_job(manifest, j)]
         need(bool(sources))
-        need(admitted_receiver(manifest, message["jobKey"], scope))
         need(isinstance(manifest_digest, str) and len(manifest_digest) == 64)
         eligible = []
         for source in sources:
