@@ -72,3 +72,38 @@ export async function admittedCanonicalJob(config,record,{read=jsonFile}={}){
       (task.agentSessionId==null||task.agentSessionId===ledger.agentSessionId);
   }catch{return false;}
 }
+
+
+/** Derive a fresh recall receiver directly from the canonical Bridge ledger.
+ * Unlike admittedCanonicalJob, this does not require a historical source pin. */
+export async function admittedCanonicalReceiver(config,key,repositoryRoot,{read=jsonFile}={}){
+  try{
+    if(config?.ledgerRoot!==LEDGER||typeof key!=="string"||!key||key.length>256||
+       typeof repositoryRoot!=="string"||config.repositories?.[repositoryRoot]===undefined)return null;
+    const repositoryId=config.repositories[repositoryRoot];
+    if(key.startsWith("chatgpt-review:")){
+      const match=REVIEW_KEY.exec(key);
+      if(!match)return null;
+      const filename=path.join(path.dirname(LEDGER),"github-events","review-inbox",match[1]+".json");
+      const record=await read(filename),session=record?.reviewSession,scope=session?.scope;
+      if(!scope||session.repositoryRoot!==repositoryRoot||scope.repositoryId!==repositoryId)return null;
+      const job={jobId:match[1],prNumber:record.number,headSha:record.headSha,scope};
+      return await admittedReview(config,job,key,read)?structuredClone(scope):null;
+    }
+    const dirname=createHash("sha256").update(key).digest("hex");
+    const ledger=await read(path.join(LEDGER,dirname,"state.json"));
+    if(!ledger||ledger.key!==key||ledger.repositoryRoot!==repositoryRoot||
+       !STATES.has(ledger.state)||typeof ledger.agent!=="string"||
+       typeof ledger.issueId!=="string"||typeof ledger.jobId!=="string"||!ledger.jobId||
+       key!==ledger.agent+":"+ledger.deliveryId)return null;
+    const filename=ledger.taskFile;
+    if(typeof filename!=="string"||!filename.startsWith(repositoryRoot+"/.linear-agent/projects/")||
+       !filename.endsWith(".json")||filename.includes("/../")||path.normalize(filename)!==filename)return null;
+    const task=await read(filename),issue=task?.issueMetadata||{};
+    if(!task||typeof task.organizationId!=="string"||!task.organizationId||
+       (task.issueId||issue.id)!==ledger.issueId||
+       (task.agentSessionId!=null&&task.agentSessionId!==ledger.agentSessionId))return null;
+    return {tenantId:task.organizationId,agentId:ledger.agent,
+      repositoryId,issueId:ledger.issueId};
+  }catch{return null;}
+}
