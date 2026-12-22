@@ -155,3 +155,28 @@ and its durable claim proof; it does not need to be a distinct historical
 source job or completed promotion intent. Recall remains read-only and cannot
 initiate promotion. Non-reviewer manifest entries retain the existing
 canonical job checks.
+
+### Fresh human-review receiver admission (ABR-143)
+
+Human-review recall uses a **fresh claim**, not the completed-review source
+admission used by promotion. The protected Python IPC and sealed Node worker
+independently validate the same review-inbox claim before allowing recall:
+
+- The receiver key is `chatgpt-review:<review-id>`; the inbox record must be
+  in `claimed` state and its `claimedAt` timestamp must be no more than
+  15 minutes old (and not in the future).
+- The claim must match the operator-pinned Linear reviewer, the ChatGPT
+  reviewer role, the receiver's tenant/agent/repository/issue scope, the
+  repository-root mapping, the PR URL/number and head SHA, and the associated
+  project.
+- The review session must carry the matching job key, reviewer identity,
+  claim proof comment ID and challenge digest. Caller-supplied scope fields
+  are never used to establish receiver identity.
+- A stale, missing, completed, mismatched or malformed claim is denied.
+  The receiver must establish a fresh claim and retry.
+- This claim-only predicate is for **read-only recall**. Promotion sources
+  continue to require the separate completed-review state, published review
+  evidence and outcome-specific completion proof. A receiver claim cannot
+  authorize or trigger promotion.
+
+Keep the Python and Node predicates and their regression tests in parity.
