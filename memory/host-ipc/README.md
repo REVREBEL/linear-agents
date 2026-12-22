@@ -4,7 +4,7 @@ This directory is a **source-only** review artifact until explicit operator acti
 
 - `authority-server.py` is the root-owned Linux AF_UNIX server, requiring an exact systemd MainPID and start-time pin plus a fully trusted executable release. It accepts one bounded request and never trusts a shared `bridge` UID or a caller-supplied PR, source, repository mapping or scope.
 - `verified-memory-host.mjs` is a standalone, credential-free Node Bridge client intended for installation by the operator at `/etc/agent-bridge/verified-memory-host.mjs`.
-- `activation-contract.mjs` and `operator-worker.mjs` recheck each root-pinned job and release SHA before invoking the M13 signed approval and M12 restricted PostgreSQL adapter.
+- `activation-contract.mjs` and `operator-worker.mjs` recheck the release SHA before invoking the M13 signed approval and M12 restricted PostgreSQL adapter. Promotion remains pinned to its independently admitted source job; read-only recall derives a fresh receiver from the canonical Bridge ledger and task.
 - `activation.example.json` has `activation:false`, dummy identities and no secrets. The live root-owned manifest must be reviewed and created separately.
 - `verified-memory-authority.service` is a non-deployed systemd example for operator review.
 - `readiness.py` is a read-only live host gate reporter that never enables a service or certifies acceptance from synthetic fixtures.
@@ -110,19 +110,31 @@ after the service migration. Never substitute the root 1Password bootstrap
 supervisor PID for the non-root Node listener identity.
 
 
-## ABR-118 - independent source and receiver authorization
+## ABR-118 / ABR-143 — independent source and receiver authorization
 
-For read-only recall, the root manifest continues to pin each separately
-approved memory source to its reviewed PR, source Git SHA, signature,
-scope and completed native persistence intent. A subsequent receiver is
-not permitted to reuse that source's delivery key: it must have a distinct
-authenticated, durably queued Bridge job and canonical task file, checked
-with admitted_receiver() against its own exact tenant, agent, repository and issue job. Source selection may use any independently admitted, completed source job in the same tenant/repository; the root worker then discovers all signed approvals for that repository. Agent and issue remain source provenance and writer boundaries, not read-isolation boundaries.
-and issue. The root SO_PEERCRED/MainPID check remains mandatory. The
-privileged worker always receives the original source key and current
-manifest digest, never the caller-provided receiver key, so no fresh session
-can trigger another promotion or bypass signed source verification. Unknown,
-failed, missing, mismatched and foreign-scoped receivers fail closed.
+For read-only recall, each memory source remains independently pinned to its
+reviewed PR, source Git SHA, signature, source scope and confirmed native
+persistence receipt. A receiving agent does not need to reuse or select a
+historical source job. It presents only its own job key and repository route
+to protected IPC. The root server authenticates the peer and Bridge MainPID,
+derives the receiver tenant/agent/repository/issue from its canonical ledger
+and task, and rejects caller-supplied scope fields.
+
+The sealed Node worker independently repeats that derivation from the
+root-pinned repository map and canonical Bridge records. It then invokes
+`createHostMemoryRecallAuthority` and `createRestrictedMemuRecall` directly
+with the freshly admitted receiver scope. The signed approval store selects
+verified sources across the same tenant/repository; PostgreSQL reader RLS
+enforces tenant/repository boundaries and source agent/issue provenance is
+retained in each untrusted-reference envelope. The reader exposes no commit,
+promotion, GitHub or Linear write capability.
+
+Promotion remains a separate source-job operation with the original pinned
+job, fresh review/CI/Linear verification, one-shot native commit and signed
+approval. A recall request cannot initiate or replay promotion. The root
+SO_PEERCRED/MainPID check, current manifest digest and immutable release
+verification remain mandatory. Unknown, failed, missing, mismatched and
+foreign-scoped receivers fail closed.
 
 ## ABR-135 — canonical human reviewer admissions
 
@@ -133,11 +145,13 @@ validated in the existing runtime review inbox, not the CLI job ledger.
 Both Python IPC and the sealed Node worker require the reviewed state,
 same pinned principal, four-part scope, mapped repository root, exact PR
 number and SHA, original issue pin, distinct outcome-specific proof digest,
-and a published reviewer receipt strictly after admission with exact timestamps. The root
-worker still independently checks actual PR merge, permitted reviewer, CI,
-Linear completion, source bytes, signed approval and restricted native
-persistence. A receiver must be a distinct fresh claimed review in the
-same scope, with the pinned principal and actual durable claim proof.
-Recall requires a completed root intent and cannot reuse the source
-delivery or initiate promotion. Root PID/release checks remain mandatory.
-Non-reviewer manifest entries retain the existing canonical job checks.
+and a published reviewer receipt strictly after admission with exact
+timestamps. The root worker still independently checks actual PR merge,
+permitted reviewer, CI, Linear completion, source bytes, signed approval and
+restricted native persistence.
+
+A receiver is independently derived from the current review-inbox record
+and its durable claim proof; it does not need to be a distinct historical
+source job or completed promotion intent. Recall remains read-only and cannot
+initiate promotion. Non-reviewer manifest entries retain the existing
+canonical job checks.

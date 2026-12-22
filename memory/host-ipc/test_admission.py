@@ -65,6 +65,27 @@ class AdmissionTests(unittest.TestCase):
         self.assertFalse(admission.admitted_receiver(self.manifest,self.jobkey,scope))
 
 
+
+    def test_receiver_scope_is_derived_from_canonical_task_and_ledger(self):
+        derived=admission.admitted_receiver_scope(self.manifest,self.jobkey,str(self.root))
+        self.assertEqual(derived,self.scope)
+        self.assertIsNone(admission.admitted_receiver_scope(self.manifest,self.jobkey,"/tmp/foreign"))
+        self.assertIsNone(admission.admitted_receiver_scope(self.manifest,"qwen:unknown",str(self.root)))
+        for field,value in (("organizationId","foreign"),("issueId","ABR-60")):
+            task=json.loads(self.task.read_text());task[field]=value
+            self.task.write_text(json.dumps(task))
+            derived=admission.admitted_receiver_scope(self.manifest,self.jobkey,str(self.root))
+            if field=="organizationId":
+                self.assertEqual(derived["tenantId"],"foreign")
+            else:
+                self.assertIsNone(derived)
+            task[field]="tenant" if field=="organizationId" else "ABR-59"
+            self.task.write_text(json.dumps(task))
+        for field,value in (("state","failed"),("agent","forged"),("issueId","ABR-60")):
+            old=self.state[field];self.state[field]=value;self.save()
+            self.assertIsNone(admission.admitted_receiver_scope(self.manifest,self.jobkey,str(self.root)))
+            self.state[field]=old;self.save()
+
     def test_human_review_source_and_fresh_receiver_not_cli_job(self):
         user="11111111-1111-4111-8111-111111111111"
         comment="22222222-2222-4222-8222-222222222222"

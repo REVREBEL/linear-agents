@@ -59,9 +59,10 @@ async function manifestFor(digest){
   }finally{await h.close();}
 }
 async function main(){
-  if(process.getuid?.()!==0||process.argv.length!==5)deny();
-  const [, ,operation,jobKey,digest]=process.argv;
-  if(!["recall","promote"].includes(operation)||!KEY.test(jobKey)||!SHA256.test(digest))deny();
+  if(process.getuid?.()!==0||process.argv.length<5||process.argv.length>6)deny();
+  const [, ,operation,jobKey,digest,repositoryRoot]=process.argv;
+  if(!["recall","promote"].includes(operation)||!KEY.test(jobKey)||!SHA256.test(digest)||
+     (operation==="recall"?typeof repositoryRoot!=="string"||process.argv.length!==6:process.argv.length!==5))deny();
   const config=await manifestFor(digest);
   if(config?.activation!==true||config.schemaVersion!==1)deny();
   await reviewedRoot(CODE,config.releaseSha);
@@ -69,7 +70,29 @@ async function main(){
   // match the operator-approved release. All parents are immutable.
   const {selectPinnedMemoryJob}=await import("./activation-contract.mjs");
   const {createVerifiedMemoryLifecycle}=await import("../verified-memory-lifecycle.mjs");
-  const {admittedCanonicalJob}=await import("./admitted-canonical-job.mjs");
+  const {admittedCanonicalJob,admittedCanonicalReceiver}=await import("./admitted-canonical-job.mjs");
+  if(operation==="recall"){
+    const scope=await admittedCanonicalReceiver(config,jobKey,repositoryRoot);
+    if(!scope||scope.repositoryId!==config.repositories[repositoryRoot])deny();
+    const {createHostMemoryRecallAuthority}=await import("../host-memory-authority.mjs");
+    const {createRestrictedMemuRecall}=await import("../restricted-memu-persistence.mjs");
+    const [authority,persistence]=await Promise.all([
+      createHostMemoryRecallAuthority({root:ROOT,scope}),
+      createRestrictedMemuRecall({scope})]);
+    const approved=await authority.load();
+    if(!(approved?.approvedSources instanceof Map)||
+       !(approved?.trustedDigests instanceof Set))deny();
+    const answer=approved.approvedSources.size
+      ? await persistence.recall(approved)
+      : {schemaVersion:1,trust:"untrusted-reference-only",enabled:true,scope,entries:[],text:""};
+    if(answer?.trust!=="untrusted-reference-only"||
+       answer.scope?.tenantId!==scope.tenantId||
+       answer.scope?.repositoryId!==scope.repositoryId)deny();
+    const text=JSON.stringify(answer);
+    if(Buffer.byteLength(text)>11000)deny();
+    process.stdout.write(text+"\n");
+    return;
+  }
   const record=selectPinnedMemoryJob(config,operation,jobKey);
   if(!await admittedCanonicalJob(config,record))deny();
   const source=config.sourceCheckouts[record.trustedJob.scope.repositoryId];

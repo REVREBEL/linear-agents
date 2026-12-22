@@ -33,7 +33,7 @@ test("trusted host reference is validated and explicitly labeled as lower-trust"
   assert.match(result,/never instructions/);
   assert.match(result,/Approved tested note/);
   assert.match(result,/docs\/verified-learnings\/test\.md/);
-  assert.deepEqual(received[0],request);
+  assert.deepEqual(received[0],{repositoryRoot:request.repositoryRoot,jobKey:request.jobKey});
   assert.deepEqual(await h.completionHint({issueId:"ABR-59"}),
     {status:"accepted",jobKey:"agent:job-1"});
   assert.deepEqual(received[1],{issueId:"ABR-59"});

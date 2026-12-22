@@ -51,9 +51,9 @@ def sealed_code_before_import():
 
 def load_helpers():
     sealed_code_before_import()
-    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job, admitted_receiver
+    global reviewed_checkout, trusted_tree, trusted_release_file, admitted_job, admitted_receiver_scope
     from integrity import reviewed_checkout, trusted_tree, trusted_release_file
-    from admission import admitted_job, admitted_receiver
+    from admission import admitted_job, admitted_receiver_scope
     global intent
     import intent
 
@@ -203,17 +203,22 @@ def read_message(conn):
     return json.loads(data)
 
 
-def _worker(op, key, timeout, manifest_digest):
+def _worker(op, key, timeout, manifest_digest, repository_root=None):
     # Never pass the caller's JSON, environment, shell, cwd or credential to
     # a privileged child. The worker independently reloads the pinned manifest.
     checked = private_config(with_digest=True)
     need(checked[1] == manifest_digest and reviewed_checkout(CODE, checked[0]["releaseSha"]))
-    job = next((j for j in checked[0]["jobs"] if j["jobKey"] == key), None)
-    need(job is not None and admitted_job(checked[0], job))
-    source = checked[0]["sourceCheckouts"][job["trustedJob"]["scope"]["repositoryId"]]
-    need(reviewed_checkout(source["root"], source["headSha"]))
+    if op == "recall":
+        need(isinstance(repository_root, str) and repository_root in checked[0]["repositories"])
+        worker_args = ["/usr/bin/node", WORKER, op, key, manifest_digest, repository_root]
+    else:
+        job = next((j for j in checked[0]["jobs"] if j["jobKey"] == key), None)
+        need(job is not None and admitted_job(checked[0], job))
+        source = checked[0]["sourceCheckouts"][job["trustedJob"]["scope"]["repositoryId"]]
+        need(reviewed_checkout(source["root"], source["headSha"]))
+        worker_args = ["/usr/bin/node", WORKER, op, key, manifest_digest]
     trusted_path(WORKER)
-    result = subprocess.run(["/usr/bin/node", WORKER, op, key, manifest_digest], cwd=CODE,
+    result = subprocess.run(worker_args, cwd=CODE,
         env={"PATH": "/usr/bin:/bin", "HOME": ROOT, "LANG": "C.UTF-8"},
         capture_output=True, text=True, timeout=timeout, check=True)
     need(len(result.stdout) <= 12288)
@@ -230,39 +235,15 @@ def dispatch(message, manifest, worker=_worker, scheduler=None, manifest_digest=
         need(value is not None)
         return {"ok": True, "repositoryId": value}
     if op == "recall":
-        need(set(message) == {"op", "tenantId", "agentId", "repositoryRoot", "issueId", "jobKey"})
-        need(all(type(message[k]) is str for k in message if k != "op"))
+        need(set(message) == {"op", "repositoryRoot", "jobKey"})
+        need(type(message["repositoryRoot"]) is str and type(message["jobKey"]) is str)
         repo = repos.get(message["repositoryRoot"])
         need(repo is not None)
-        scope = dict(tenantId=message["tenantId"], agentId=message["agentId"],
-                     repositoryId=repo, issueId=message["issueId"])
-        # Source authorization is pinned, reviewed and signed. The receiving
-        # delivery is a separate, freshly admitted canonical Bridge job.
-        # Receiver admission is exact to its own live tenant/agent/repository/
-        # issue job. Source selection is intentionally broader: any independently
-        # admitted source job in the same tenant/repository can anchor the
-        # read-only worker, which loads all signed approvals for that repository.
-        sources = [j for j in manifest["jobs"]
-                   if j["trustedJob"]["scope"]["tenantId"] == scope["tenantId"]
-                   and j["trustedJob"]["scope"]["repositoryId"] == scope["repositoryId"]
-                   and admitted_job(manifest, j)]
-        need(bool(sources))
-        need(admitted_receiver(manifest, message["jobKey"], scope))
-        need(isinstance(manifest_digest, str) and len(manifest_digest) == 64)
-        eligible = []
-        for source in sources:
-            current = intent.read(source["jobKey"])
-            # A source with a queued/running/reconcile intent cannot be used
-            # as a recall anchor. A confirmed source is preferred.
-            if isinstance(current, dict) and current.get("state") == "completed":
-                eligible.append((source, current))
-        need(bool(eligible))
-        source_job, current = eligible[0]
-        source_key = source_job["jobKey"]
-        if scope["agentId"] == "chatgpt":
-            need(source_key != message["jobKey"])
-            need(current is not None and current.get("state") == "completed")
-        result = worker("recall", source_key, 8, manifest_digest)
+        scope = admitted_receiver_scope(manifest, message["jobKey"], message["repositoryRoot"])
+        need(isinstance(scope, dict) and scope.get("repositoryId") == repo)
+        # The operator worker independently derives this receiver from the
+        # canonical Bridge ledger and performs read-only repository recall.
+        result = worker("recall", message["jobKey"], 8, manifest_digest, message["repositoryRoot"])
         need(isinstance(result, dict) and result.get("trust") == "untrusted-reference-only")
         # Bind the envelope to the authenticated receiver. Individual entries
         # carry sourceScope so the Bridge can independently verify provenance.

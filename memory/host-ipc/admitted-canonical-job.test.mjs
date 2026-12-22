@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {admittedCanonicalJob} from "./admitted-canonical-job.mjs";
+import {admittedCanonicalJob,admittedCanonicalReceiver} from "./admitted-canonical-job.mjs";
 const root="/opt/services/agent-bridge";
 const ledgerRoot="/opt/state/services/agent-bridge/linear-agent-bridge/linear-jobs/job-state";
 const key="qwen:delivery-test",issue="ABR-59";
@@ -58,7 +58,9 @@ test("human reviewer source requires exact root-pinned principal, reviewed head 
     return structuredClone(source);
   };
   assert.equal(await admittedCanonicalJob(c,pin,{read}),true);
+  assert.deepEqual(await admittedCanonicalReceiver(c,key,root,{read}),scope);
   assert.equal(await admittedCanonicalJob(config,pin,{read}),false);
+  assert.equal(await admittedCanonicalReceiver(config,key,root,{read}),null);
   for(const mutate of [
     x=>x.state="claimed",x=>x.reviewSession.scope.issueId="foreign",x=>x.reviewer="foreign",
     x=>x.reviewSession.linearUserId="foreign",x=>x.delivery.githubReviewer="other",x=>x.originalIssueId="foreign",x=>x.completionProof.payloadDigest="e".repeat(64),
@@ -66,5 +68,28 @@ test("human reviewer source requires exact root-pinned principal, reviewed head 
   ]){
     const changed=structuredClone(source); mutate(changed);
     assert.equal(await admittedCanonicalJob(c,pin,{read:async()=>changed}),false);
+  }
+});
+
+
+test("receiver recall scope is derived from canonical task and ledger without source pin",async()=>{
+  const receiverKey="gemini:fresh-delivery";
+  const receiverState={...state,key:receiverKey,agent:"gemini",deliveryId:"fresh-delivery",
+    jobId:"fresh-delivery",issueId:"ABR-371",state:"running"};
+  const receiverTask={organizationId:"tenant",issueId:"ABR-371",agentSessionId:"session"};
+  const receiverDir=ledgerRoot+"/"+createHash("sha256").update(receiverKey).digest("hex")+"/state.json";
+  const read=async filename=>{
+    if(filename===receiverDir)return structuredClone(receiverState);
+    if(filename===task)return structuredClone(receiverTask);
+    throw Error("unexpected path");
+  };
+  assert.deepEqual(await admittedCanonicalReceiver(config,receiverKey,root,{read}),{
+    tenantId:"tenant",agentId:"gemini",repositoryId:"REVREBEL/linear-agents",issueId:"ABR-371"});
+  assert.equal(await admittedCanonicalReceiver(config,receiverKey,"/tmp/foreign",{read}),null);
+  for(const change of [x=>x.agent="forged",x=>x.issueId="ABR-60",x=>x.state="failed",
+    x=>x.repositoryRoot="/tmp/foreign",x=>x.deliveryId="forged"]){
+    const changed=structuredClone(receiverState);change(changed);
+    assert.equal(await admittedCanonicalReceiver(config,receiverKey,root,{read:async f=>
+      f===receiverDir?changed:receiverTask}),null);
   }
 });

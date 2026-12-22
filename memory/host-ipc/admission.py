@@ -123,53 +123,64 @@ def admitted_job(manifest, record):
     except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, json.JSONDecodeError):
         return False
 
-def admitted_receiver(manifest, key, scope):
-    """Authenticate a new receiver independently of a pinned source approval.
-
-    The receiving delivery must already have its own canonical queued task
-    and ledger record. Only its four-part identity may authorize a read;
-    source PR, receipt and signing authorization remain exclusively pinned
-    to the original memory-producing job.
-    """
+def admitted_receiver_scope(manifest, key, repository_root):
+    """Return identity derived from canonical Bridge admission, never caller fields."""
     try:
         if (manifest.get("ledgerRoot") != LEDGER or
                 not isinstance(key, str) or not 1 <= len(key) <= 256 or
-                not isinstance(scope, dict) or
-                set(scope) != {"tenantId", "agentId", "repositoryId", "issueId"}):
-            return False
-        if scope["agentId"] == "chatgpt":
-            return admitted_review(manifest, key, scope)
-        roots = [root for root, repo in manifest["repositories"].items()
-                 if repo == scope["repositoryId"]]
-        if not roots:
-            return False
+                not isinstance(repository_root, str) or
+                manifest["repositories"].get(repository_root) is None):
+            return None
+        repository = manifest["repositories"][repository_root]
+        if key.startswith("chatgpt-review:"):
+            match = REVIEW_KEY.fullmatch(key)
+            if not match:
+                return None
+            filename = pathlib.Path(LEDGER).parent / "github-events" / "review-inbox" / (match.group(1) + ".json")
+            record = regular_json(str(filename))
+            session = record.get("reviewSession") if isinstance(record, dict) else None
+            scope = session.get("scope") if isinstance(session, dict) else None
+            if (not isinstance(scope, dict) or scope.get("repositoryId") != repository or
+                    session.get("repositoryRoot") != repository_root or
+                    not admitted_review(manifest, key, scope)):
+                return None
+            return dict(scope)
         filename = pathlib.Path(LEDGER) / hashlib.sha256(key.encode()).hexdigest() / "state.json"
         state = regular_json(str(filename))
         if (not isinstance(state, dict) or state.get("key") != key or
-                state.get("agent") != scope["agentId"] or
-                state.get("issueId") != scope["issueId"] or
-                state.get("repositoryRoot") not in roots or
+                state.get("repositoryRoot") != repository_root or
                 state.get("state") not in ADMITTED or
-                key != state["agent"] + ":" + state.get("deliveryId", "") or
-                not isinstance(state.get("jobId"), str) or
-                not state["jobId"]):
-            return False
+                not isinstance(state.get("agent"), str) or
+                not isinstance(state.get("issueId"), str) or
+                not isinstance(state.get("jobId"), str) or not state["jobId"] or
+                key != state["agent"] + ":" + state.get("deliveryId", "")):
+            return None
         task_path = state.get("taskFile")
-        root = state["repositoryRoot"]
         if (not isinstance(task_path, str) or
-                not task_path.startswith(root + "/.linear-agent/projects/") or
+                not task_path.startswith(repository_root + "/.linear-agent/projects/") or
                 not task_path.endswith(".json") or
-                os.path.normpath(task_path) != task_path or
-                "/../" in task_path):
-            return False
+                os.path.normpath(task_path) != task_path or "/../" in task_path):
+            return None
         task = regular_json(task_path)
         if not isinstance(task, dict):
-            return False
+            return None
         issue = task.get("issueMetadata") or {}
-        return (task.get("organizationId") == scope["tenantId"] and
-                (task.get("issueId") or issue.get("id")) == scope["issueId"] and
-                (task.get("agentSessionId") is None or
-                 task.get("agentSessionId") == state.get("agentSessionId")))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError,
-            json.JSONDecodeError):
+        tenant = task.get("organizationId")
+        if (not isinstance(tenant, str) or not tenant or
+                (task.get("issueId") or issue.get("id")) != state["issueId"] or
+                (task.get("agentSessionId") is not None and
+                 task.get("agentSessionId") != state.get("agentSessionId"))):
+            return None
+        return {"tenantId": tenant, "agentId": state["agent"],
+                "repositoryId": repository, "issueId": state["issueId"]}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, json.JSONDecodeError):
+        return None
+
+
+def admitted_receiver(manifest, key, scope):
+    """Compatibility predicate; identity is always independently derived."""
+    if not isinstance(scope, dict):
         return False
+    root = next((root for root, repo in manifest.get("repositories", {}).items()
+                 if repo == scope.get("repositoryId")), None)
+    return admitted_receiver_scope(manifest, key, root) == scope
