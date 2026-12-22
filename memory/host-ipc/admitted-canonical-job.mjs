@@ -47,6 +47,24 @@ async function admittedReview(config,job,key,read){
     Date.parse(delivery.githubSubmittedAt)>=Date.parse(record.claimedAt);
 }
 
+async function admittedReviewReceiver(config,key,scope,record){
+  const match=REVIEW_KEY.exec(key),principal=config.reviewer,session=record?.reviewSession;
+  if(!match||!principal||scope?.agentId!=="chatgpt"||!session)return false;
+  const claimedAt=Date.parse(record.claimedAt),age=Date.now()-claimedAt;
+  return record.role==="chatgpt-user-review"&&record.reviewId===match[1]&&
+    record.repository===scope.repositoryId&&record.originalIssueId===scope.issueId&&
+    record.reviewer===principal.linearUserId&&record.state==="claimed"&&
+    Number.isFinite(claimedAt)&&age>=0&&age<=900000&&
+    session.version===1&&session.jobKey===key&&session.scope===record.reviewSession.scope&&
+    session.linearUserId===principal.linearUserId&&UUID.test(session.proofCommentId||"")&&
+    DIGEST.test(session.challengeDigest||"")&&UUID.test(session.projectId||"")&&
+    Array.isArray(record.projectIds)&&record.projectIds.includes(session.projectId)&&
+    config.repositories?.[session.repositoryRoot]===scope.repositoryId&&
+    SHA.test(record.headSha||"")&&session.headSha===record.headSha&&
+    Number.isSafeInteger(record.number)&&record.number>0&&
+    record.prUrl==="https://github.com/"+scope.repositoryId+"/pull/"+record.number;
+}
+
 export async function admittedCanonicalJob(config,record,{read=jsonFile}={}){
   try{
     if(config?.ledgerRoot!==LEDGER)return false;
@@ -86,9 +104,9 @@ export async function admittedCanonicalReceiver(config,key,repositoryRoot,{read=
       if(!match)return null;
       const filename=path.join(path.dirname(LEDGER),"github-events","review-inbox",match[1]+".json");
       const record=await read(filename),session=record?.reviewSession,scope=session?.scope;
-      if(!scope||session.repositoryRoot!==repositoryRoot||scope.repositoryId!==repositoryId)return null;
-      const job={jobId:match[1],prNumber:record.number,headSha:record.headSha,scope};
-      return await admittedReview(config,job,key,read)?structuredClone(scope):null;
+      if(!scope||session.repositoryRoot!==repositoryRoot||scope.repositoryId!==repositoryId||
+         !await admittedReviewReceiver(config,key,scope,record))return null;
+      return structuredClone(scope);
     }
     const dirname=createHash("sha256").update(key).digest("hex");
     const ledger=await read(path.join(LEDGER,dirname,"state.json"));

@@ -58,7 +58,14 @@ test("human reviewer source requires exact root-pinned principal, reviewed head 
     return structuredClone(source);
   };
   assert.equal(await admittedCanonicalJob(c,pin,{read}),true);
-  assert.deepEqual(await admittedCanonicalReceiver(c,key,root,{read}),scope);
+  assert.equal(await admittedCanonicalReceiver(c,key,root,{read}),null);
+  const claimed={...source,state:"claimed"};
+  assert.deepEqual(await admittedCanonicalReceiver(c,key,root,{read:async()=>claimed}),scope);
+  assert.equal(await admittedCanonicalJob(c,pin,{read:async()=>claimed}),false);
+  assert.equal(await admittedCanonicalReceiver(c,key,root,{read:async()=>({
+    ...claimed,claimedAt:"2000-01-01T00:00:00Z"})}),null);
+  assert.equal(await admittedCanonicalReceiver(c,key,root,{read:async()=>({
+    ...claimed,reviewer:"foreign"})}),null);
   assert.equal(await admittedCanonicalJob(config,pin,{read}),false);
   assert.equal(await admittedCanonicalReceiver(config,key,root,{read}),null);
   for(const mutate of [
