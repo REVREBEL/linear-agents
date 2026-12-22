@@ -38,6 +38,7 @@ The reviewed `install-notebooklm-relay.sh` installer creates the dedicated
 authority and relay identities, protected Unix sockets and capability store.
 It installs a dedicated nftables table restricting direct upstream TCP
 port 9420 to the relay UID and root; it never flushes the host firewall.
+The relay and authority use the direct root-owned system Node executable; a Volta shim cannot preserve systemd socket-activation PID semantics. The authority bootstraps through the same 1Password resolver as Bridge, then enters an isolated network namespace before dropping privileges. The protected runtime directories are created by systemd-tmpfiles, and the authority waits for its Unix socket to respond before dependent startup.
 The root privilege-drop wrapper passes the authority secret via a sealed
 memory-backed descriptor and creates the protected live-admission listening
 socket before dropping privileges. The Bridge feature flag remains off unless

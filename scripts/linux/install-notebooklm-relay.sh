@@ -19,7 +19,7 @@ AUTHORITY_RUNTIME="/opt/services/notebooklm-authority"
   exit 1
 }
 getent passwd agent-bridge >/dev/null || { echo "Missing agent-bridge service user." >&2; exit 1; }
-[[ -x /opt/bin/node ]] || { echo "Missing /opt/bin/node." >&2; exit 1; }
+[[ -x /opt/bin/node && -x /usr/bin/node && ! -L /usr/bin/node && "$(stat -c %u /usr/bin/node)" == 0 ]] || { echo "Missing trusted direct Node runtime or CLI shim." >&2; exit 1; }
 [[ -f /opt/services/agent-bridge/agents/registry.json ]] || {
   echo "Missing deployed agent registry." >&2
   exit 1
@@ -141,7 +141,12 @@ for file in notebooklm-capability-authority-http.mjs \
   [[ -f "$SOURCE/$file" ]] || { echo "Missing authority source: $file" >&2; exit 1; }
   install -o root -g root -m 0644 "$SOURCE/$file" "$AUTHORITY_RUNTIME/$file"
 done
-install -o root -g root -m 0755 "$ROOT/scripts/linux/op-service-exec.py" /opt/bin/op-service-exec
+# Keep the host executable link pointing to its canonical tool directory.
+install -d -o root -g root -m 0755 /opt/tools/scripts
+install -o root -g root -m 0755 "$ROOT/scripts/linux/op-service-exec.py" /opt/tools/scripts/op-service-exec
+ln -sfn /opt/tools/scripts/op-service-exec /opt/bin/op-service-exec
+install -o root -g root -m 0644 "$ROOT/scripts/linux/systemd/notebooklm-bridge.tmpfiles.conf" /etc/tmpfiles.d/notebooklm-bridge.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/notebooklm-bridge.conf
 
 install -d -o root -g root -m 0755 "$DROPIN_DIR"
 cat > "$DROPIN" <<'DROPIN_EOF'
@@ -150,7 +155,6 @@ Wants=notebooklm-authority.service
 After=notebooklm-authority.service
 
 [Service]
-ExecStartPre=/usr/bin/install -d -o root -g notebooklm-capability -m 0750 /run/notebooklm-live-admission
 ReadWritePaths=
 ReadWritePaths=/opt/state/services/agent-bridge /var/lib/agent-bridge/worktrees /run/notebooklm-live-admission
 DROPIN_EOF
