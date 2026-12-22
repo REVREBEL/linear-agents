@@ -132,3 +132,38 @@ export async function createHostMemoryAuthority({root,job,policy,github,linear,v
     }
   });
 }
+
+
+/**
+ * Read-only repository memory authority for a freshly admitted receiver.
+ * It deliberately has no PR, issue-promotion, GitHub or Linear capability.
+ * The signed receipt and confirmed journal remain the authority for each
+ * source; tenant/repository scope only selects which approvals may be read.
+ */
+export async function createHostMemoryRecallAuthority({root,scope}={}) {
+  const fixed=structuredClone(scope);
+  if(!fixed||!fields.every(k=>typeof fixed[k]==="string"&&fixed[k].length>0&&fixed[k].length<=512)||
+     Object.keys(fixed).some(k=>!fields.includes(k))) deny();
+  await privatePath(root);
+  const journalRoot=path.join(root,"journal"),approvalRoot=path.join(root,"approvals");
+  await privatePath(journalRoot);await privatePath(approvalRoot);
+  const journal=createPromotionJournal({root:journalRoot});
+  async function store(){
+    const {key,keyId}=await loadOperatorSigningKey(root);
+    const active=path.join(approvalRoot,keyId);
+    try{await fs.mkdir(active,{mode:0o700});}catch(e){if(e.code!=="EEXIST")throw e;}
+    await privatePath(active);
+    // Loading verifies HMAC, exact confirmed journal receipt and source digest.
+    // The rejecting verifier makes this read-only store unusable for approval.
+    return {store:createApprovedSourceStore({root:active,key,
+      verifySource:async()=>false,journal}),keyId};
+  }
+  return Object.freeze({
+    async load(){
+      const selected=await store();
+      const result=await selected.store.load({scope:fixed,repositoryWide:true});
+      if((await loadOperatorSigningKey(root)).keyId!==selected.keyId)deny();
+      return result;
+    }
+  });
+}

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { createHostMemoryAuthority, loadOperatorSigningKey } from "./host-memory-authority.mjs";
+import { createHostMemoryAuthority, createHostMemoryRecallAuthority, loadOperatorSigningKey } from "./host-memory-authority.mjs";
 const scope={tenantId:"tenant",agentId:"qwen",repositoryId:"REVREBEL/linear-agents",issueId:"ABR-59"};
 const sha="a".repeat(40), merge="b".repeat(40);
 const job={jobId:"trusted-123",scope,prNumber:254,headSha:sha};
@@ -86,4 +86,32 @@ test("tampered confirmed marker or changed current review denies signing",async(
   await assert.rejects(b.approve(source),/authority refused/);
   await a.approve(source);
   assert.equal((await a.load()).approvedSources.size,1);
+}));
+
+
+test("repository recall authority reads approved source across agents and issues without promotion credentials",async()=>fixture(async(args)=>{
+  const writer=await createHostMemoryAuthority(args);
+  await writer.stage();await writer.commit(source);await writer.approve(source);
+  const receiverScope={...scope,agentId:"gemini",issueId:"ABR-371"};
+  const reader=await createHostMemoryRecallAuthority({root:args.root,scope:receiverScope});
+  const loaded=await reader.load();
+  assert.equal(loaded.approvedSources.size,1);
+  const recalled=[...loaded.approvedSources.values()][0];
+  assert.deepEqual(recalled.scope,scope);
+  assert.equal(recalled.content,source.content);
+  assert.equal(loaded.trustedDigests.has(recalled.digest),true);
+  assert.equal(typeof reader.stage,"undefined");
+  assert.equal(typeof reader.commit,"undefined");
+  assert.equal(typeof reader.approve,"undefined");
+}));
+
+test("repository recall authority excludes foreign tenant and repository approvals",async()=>fixture(async(args)=>{
+  const writer=await createHostMemoryAuthority(args);
+  await writer.stage();await writer.commit(source);await writer.approve(source);
+  const foreignTenant=await createHostMemoryRecallAuthority({root:args.root,
+    scope:{...scope,tenantId:"foreign-tenant",agentId:"gemini",issueId:"ABR-371"}});
+  const foreignRepository=await createHostMemoryRecallAuthority({root:args.root,
+    scope:{...scope,repositoryId:"REVREBEL/other",agentId:"gemini",issueId:"ABR-371"}});
+  assert.equal((await foreignTenant.load()).approvedSources.size,0);
+  assert.equal((await foreignRepository.load()).approvedSources.size,0);
 }));
