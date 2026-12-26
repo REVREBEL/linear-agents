@@ -422,3 +422,7 @@ explicit `--apply` archives **only** those verified managed copies under
 `reconcile-agent-runtimes.py` and its reviewed staged JSON exclusively use
 `/opt/tools/agents` and `/opt/tools/agent-tools` in the non-dispatching CLI
 inventory; runtime agents are never enabled by that metadata.
+
+### Mock Agent session completion
+
+`mock-agent-end.mjs` must retain its executable shebang as the first line. Use `node --check scripts/mock-agent-end.mjs` to catch parser failures before invoking the authenticated, session-scoped completion callback. The runtime envelope remains until Linear confirms issue completion.

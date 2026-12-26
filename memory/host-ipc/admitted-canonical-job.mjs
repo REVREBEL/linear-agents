@@ -81,13 +81,18 @@ export async function admittedCanonicalJob(config,record,{read=jsonFile}={}){
        !STATES.has(ledger.state)||!allowedRoot.includes(ledger.repositoryRoot)||
        key!==ledger.agent+":"+ledger.deliveryId)return false;
     const filename=ledger.taskFile,root=ledger.repositoryRoot;
-    if(typeof filename!=="string"||!filename.startsWith(root+"/.linear-agent/projects/")||
+    if(scope.agentId==="mock"){
+      if(!DIGEST.test(ledger.deliveryId)||ledger.jobId!==ledger.deliveryId||
+         filename!==path.join(path.dirname(LEDGER),"mock",ledger.deliveryId+".json")||
+         !UUID.test(ledger.agentSessionId||""))return false;
+    }else if(typeof filename!=="string"||!filename.startsWith(root+"/.linear-agent/projects/")||
        !filename.endsWith(".json")||filename.includes("/../")||
        path.normalize(filename)!==filename)return false;
     const task=await read(filename),issue=task?.issueMetadata||{};
     return !!task&&task.organizationId===scope.tenantId&&
       (task.issueId||issue.id)===scope.issueId&&
-      (task.agentSessionId==null||task.agentSessionId===ledger.agentSessionId);
+      (scope.agentId==="mock"?task.agentSessionId===ledger.agentSessionId:
+        (task.agentSessionId==null||task.agentSessionId===ledger.agentSessionId));
   }catch{return false;}
 }
 
