@@ -269,3 +269,23 @@ test("completed local inbox cleanup is idempotent after a retained job replay",a
   assert.equal(await fs.readFile(file,"utf8"),"original");
  }finally{await fs.chmod(inbox,0o700);await fs.rm(dir,{recursive:true,force:true})}
 });
+
+test("protected Mock completion retains only the pinned envelope across replays",async()=>{
+ const fs=await import("node:fs/promises"),os=await import("node:os"),path=await import("node:path");
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"mock-memory-retention-"));
+ try{
+  const jobsDir=path.join(root,"jobs"),dir=path.join(jobsDir,"mock");await fs.mkdir(dir,{recursive:true});
+  const issueId="dcedfdda-3793-4c5f-aa63-703897e9618b";
+  const records=["a","b"].map(char=>{const deliveryId=char.repeat(64);return {key:"mock:"+deliveryId,agent:"mock",deliveryId,jobId:deliveryId,state:"awaiting_external",taskFile:path.join(dir,deliveryId+".json")}});
+  for(const record of records)await fs.writeFile(record.taskFile,"original");
+  const store={async findByIssueId(){return structuredClone(records)},async transition(key,state,patch){Object.assign(records.find(r=>r.key===key),patch,{state});}};
+  let callback=async()=>({status:"accepted",jobKey:records[0].key});
+  const invoke=async hint=>{const req=Readable.from([Buffer.from(JSON.stringify({issueId}))]);req.method="POST";req.headers={authorization:"Bearer bridge-key"};const res={writeHead(code){this.code=code},end(body){this.data=JSON.parse(body)}};await createIssueCompletionRoute({sharedSecret:"bridge-key",jobStore:store,jobsDir,onIssueCompletionHint:hint})(req,res,{url:new URL("http://local/issue-completed")});return res;};
+  let result=await invoke(callback);assert.equal(result.data.retained,1);assert.equal(result.data.cleaned,1);
+  assert.equal(records[0].memoryVerificationPending,true);assert.equal(await fs.readFile(records[0].taskFile,"utf8"),"original");await assert.rejects(fs.access(records[1].taskFile),{code:"ENOENT"});
+  for(const hint of [async()=>({status:"denied"}),async()=>{throw Error("timeout")},undefined]){
+   result=await invoke(hint);assert.equal(result.data.retained,1);assert.equal(result.data.cleaned,0);assert.equal(await fs.readFile(records[0].taskFile,"utf8"),"original");
+  }
+  records[0].memoryVerificationPending=false;result=await invoke(async()=>{throw Error("lost response")});assert.equal(result.data.retained,1);assert.equal(records[0].memoryVerificationPending,true);
+ }finally{await fs.rm(root,{recursive:true,force:true})}
+});

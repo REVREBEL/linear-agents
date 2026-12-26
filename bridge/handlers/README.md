@@ -121,3 +121,5 @@ current-head GitHub review submitted after admission. A response-loss retry
 requires the identical claim proof before its original expiry; recall
 outages log a sanitized warning without discarding the durable claim. The legacy feature-off route does
 not acquire memory authority. No coding agent or browser is launched.
+
+Mock issue-completion cleanup applies the same accepted, uncertain, and durable memory-retention policy as coding-agent inboxes, after validating the exact protected runtime envelope path. Ordinary unpinned Mock completion still removes its own envelope and closes the ledger record. A source pin must be active before issue completion triggers verified promotion; a replay or lost root response must not remove retained evidence.
