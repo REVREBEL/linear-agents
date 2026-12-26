@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import fs from "node:fs/promises";
+import net from "node:net";
+import path from "node:path";
 import {restrictedDbIdentity,createDisposableRestrictedMemuPersistence,trustedPath} from "./restricted-memu-persistence.mjs";
 import {nativeScopedIdentity} from "./scoped-postgres-recall.mjs";
 
@@ -61,5 +64,28 @@ test("rejects insecure symlink hops, real files, ancestors, traversal, directory
   ]){
     const f=pathFixture();configure(f);
     await assert.rejects(trustedPath("/var/lib/runtime/bin/python","file",f.io),/denied/);
+  }
+});
+
+// The disposable factory uses the same binding as production without connecting
+// to its database. A Git SHA is 40 hex characters; the receipt is 64.
+test("promotion binds a 40-character Git SHA and rejects receipt hashes as commits", {skip: process.getuid?.()===0}, async()=>{
+  const socketRoot=await fs.mkdtemp("/var/tmp/abr59-m12.");
+  // The fixture factory requires a fixed eight-character suffix.
+  const renamed=socketRoot+"aa";
+  await fs.rename(socketRoot,renamed);
+  await fs.chmod(renamed,0o700);
+  const server=net.createServer();
+  try {
+    await fs.mkdir(path.join(renamed,"socket"),{mode:0o700});
+    await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(path.join(renamed,"socket/.s.PGSQL.55441"),resolve);});
+    const job={scope,prNumber:1,headSha:"a".repeat(40)};
+    const binding=await createDisposableRestrictedMemuPersistence({job,root:renamed,socketRoot:renamed});
+    assert.equal(typeof binding.commit,"function");
+    for(const headSha of ["a".repeat(64),"a".repeat(39),"",undefined])
+      await assert.rejects(createDisposableRestrictedMemuPersistence({job:{...job,headSha},root:renamed,socketRoot:renamed}),/invalid PR or commit/);
+  } finally {
+    if(server.listening)await new Promise(resolve=>server.close(resolve));
+    await fs.rm(renamed,{recursive:true,force:true});
   }
 });
