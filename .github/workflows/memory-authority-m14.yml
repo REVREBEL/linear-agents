@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - "memory/host-ipc/**"
+      - "memory/verified-memory-lifecycle.test.mjs"
+      - "docs/verified-learnings/**"
       - "bridge/server/agent-bridge-runtime.mjs"
       - "bridge/orchestration/review-*.mjs"
       - "bridge/handlers/review-routes.mjs"
@@ -19,6 +21,8 @@ on:
     branches: [main]
     paths:
       - "memory/host-ipc/**"
+      - "memory/verified-memory-lifecycle.test.mjs"
+      - "docs/verified-learnings/**"
       - "bridge/server/agent-bridge-runtime.mjs"
       - "bridge/orchestration/review-*.mjs"
       - "bridge/handlers/review-routes.mjs"

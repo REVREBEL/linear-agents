@@ -6,6 +6,9 @@ export function buildGeminiLaunch({ binary, template, prompt, taskFile, workspac
   const childEnv = { ...env, LINEAR_API_KEY: "", LINEAR_ACCESS_TOKEN: "" };
   if (credential) childEnv[credential.variable] = credential.accessToken;
   delete childEnv.NOTEBOOKLM_MCP_TOKEN;
+  if (binary === "/opt/bin/gemini" && !childEnv.VOLTA_HOME) {
+    childEnv.VOLTA_HOME = "/opt/tools/volta";
+  }
   if (notebookLmCapabilityToken) {
     childEnv.NOTEBOOKLM_MCP_TOKEN = notebookLmCapabilityToken;
     childEnv.HOME = env.GEMINI_AGENT_HOME || "/opt/state/agents/gemini";

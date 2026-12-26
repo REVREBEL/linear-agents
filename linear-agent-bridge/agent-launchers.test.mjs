@@ -66,3 +66,11 @@ test("Antigravity and Gemini never inherit stale NotebookLM capability tokens", 
   });
   assert.equal(gemini.options.env.NOTEBOOKLM_MCP_TOKEN, undefined);
 });
+
+test("Ubuntu Gemini shim uses the shared Volta home independently of agent HOME",()=>{
+ const opts={binary:"/opt/bin/gemini",template:"-p {{PROMPT}}",prompt:"test",taskFile:"/tmp/task.json",workspace:"/tmp/repo",buildArgs:()=>["-p","test"],notebookLmCapabilityToken:"nbm1.test"};
+ assert.equal(buildGeminiLaunch({...opts,env:{}}).options.env.VOLTA_HOME,"/opt/tools/volta");
+ assert.equal(buildGeminiLaunch({...opts,env:{}}).options.env.HOME,"/opt/state/agents/gemini");
+ assert.equal(buildGeminiLaunch({...opts,env:{VOLTA_HOME:"/custom/volta"}}).options.env.VOLTA_HOME,"/custom/volta");
+ assert.equal(buildGeminiLaunch({...opts,binary:"/usr/bin/gemini",env:{}}).options.env.VOLTA_HOME,undefined);
+});

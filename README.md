@@ -730,3 +730,5 @@ memory through the existing root Memory Authority. The reviewer uses unique
 issue-bound claim and outcome challenges, canonical checkout paths, and the
 M14 CI Bridge regression suite. See the
 [reviewer memory rollout and acceptance procedure](docs/UBUNTU_CHATGPT_REVIEW_HARNESS.md#abr-135-human-reviewer-memory).
+
+For the Ubuntu Gemini CLI launcher at `/opt/bin/gemini`, the Bridge uses the shared `/opt/tools/volta` home unless an explicit `VOLTA_HOME` is configured. The agent-specific state directory remains separate from the shared toolchain.
