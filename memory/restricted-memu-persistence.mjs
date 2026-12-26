@@ -95,8 +95,7 @@ function validatePayload(payload,identity,id){
 function bindPersistence({job,scope:readScope,root,invoke}){
   const fixed=job?structuredClone(job):{scope:structuredClone(readScope)};
   const scope=fixed.scope;
-  const id=Number.isSafeInteger(fixed.prNumber)&&hex.test(fixed.headSha||"")
-    ? promotionReceiptId(fixed) : null;
+  const id=job ? promotionReceiptId(fixed) : null;
   const roles=restrictedDbIdentity(scope),identity=Object.freeze({user_id:roles.userId,agent_id:roles.agentId});
   let attempted=false;
   return Object.freeze({

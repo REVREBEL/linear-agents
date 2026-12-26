@@ -94,3 +94,5 @@ The M12 executable path policy accepts root-owned terminal venv symlink chains o
 ## M14 — operator IPC and controlled activation
 
 The new `host-ipc/` directory contains an **inactive**, reviewable root Unix IPC service, standalone no-credential Bridge client, root-only pinned job worker, private manifest contract and read-only host readiness auditor. Linux `SO_PEERCRED` binds the exact systemd PID and start time; same-uid CLI agents and mutable Bridge code cannot use the privileged socket. Each operation is pinned to one root-approved job, Git source and scope; completion is only a hint. This source change makes no production database or service changes. See [M14 rollout](../docs/ABR59_M14_ACTIVATION.md).
+
+Promotion binding derives its 64-character receipt from the canonical 40-character Git commit SHA using the same journal validator. Repository-only recall never constructs a promotion receipt. The disposable native canary exercises actual commit and subsequent shared recall, not just role derivation.
