@@ -116,3 +116,15 @@ test("foreign scope, revoked signing key and expired source deny recall",async()
     keyId:f.keyId,notBefore:"2026-01-01T00:00:00Z",expiresAt:"2099-01-01T00:00:00Z",revoked:true}),{mode:0o600});
   await assert.rejects(f.factory().recall({scope}),/denied/);
 }));
+
+test("committed learning text satisfies the exact-blob source contract",async()=>{
+ const dir=new URL("../docs/verified-learnings/",import.meta.url);
+ for(const file of await fs.readdir(dir)){
+  if(!file.endsWith(".txt"))continue;
+  const bytes=await fs.readFile(new URL(file,dir));
+  assert.ok(bytes.length>0&&bytes.length<=600,file);
+  const text=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+  assert.equal(text,text.trim(),file+": no edge whitespace");
+  assert.doesNotMatch(text,/[\x00-\x1f\x7f]/,file);
+ }
+});
