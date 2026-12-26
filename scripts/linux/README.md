@@ -177,3 +177,5 @@ arguments, or a coding agent environment. The explicit non-secret reviewer
 mode, identity, notification settings and verified-memory enablement flags
 are forwarded from the service environment by the launcher. The human reviewer memory flag
 fails startup if the protected descriptor or required configuration is absent.
+
+The Ubuntu Bridge grants its existing dedicated service identity write access only to the Gemini agent-state directory in addition to its existing runtime/worktree mounts. Preserve that path if a local systemd drop-in resets `ReadWritePaths`; the shared Volta installation remains read-only.
