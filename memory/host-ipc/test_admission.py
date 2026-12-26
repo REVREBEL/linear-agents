@@ -44,6 +44,33 @@ class AdmissionTests(unittest.TestCase):
     def save(self):
         self.statefile.write_text(json.dumps(self.state))
 
+    def test_mock_source_exact_runtime_envelope(self):
+        delivery = "a" * 64
+        session = "539c1b56-0f21-442a-8252-e648c3a0cc90"
+        key = "mock:" + delivery
+        scope = {**self.scope, "agentId": "mock"}
+        pin = {"jobKey": key, "trustedJob": {"jobId": delivery, "scope": scope}}
+        filename = self.ledger.parent / "mock" / (delivery + ".json")
+        filename.parent.mkdir()
+        state = {**self.state, "key": key, "agent": "mock", "jobId": delivery,
+                 "deliveryId": delivery, "taskFile": str(filename),
+                 "state": "awaiting_external", "agentSessionId": session}
+        statefile = self.ledger / hashlib.sha256(key.encode()).hexdigest() / "state.json"
+        statefile.parent.mkdir()
+        task = {"organizationId": "tenant", "issueId": "ABR-59", "agentSessionId": session}
+        statefile.write_text(json.dumps(state))
+        filename.write_text(json.dumps(task))
+        self.assertTrue(admission.admitted_job(self.manifest, pin))
+        for change in ({"taskFile": str(self.task)}, {"taskFile": str(filename) + ".other"},
+                       {"deliveryId": "../bad"}, {"agentSessionId": None}, {"repositoryRoot": "/tmp/unknown"}):
+            statefile.write_text(json.dumps({**state, **change}))
+            self.assertFalse(admission.admitted_job(self.manifest, pin))
+        statefile.write_text(json.dumps(state))
+        for change in ({"agentSessionId": None}, {"agentSessionId": "foreign"},
+                       {"issueId": "foreign"}, {"organizationId": "foreign"}):
+            filename.write_text(json.dumps({**task, **change}))
+            self.assertFalse(admission.admitted_job(self.manifest, pin))
+
     def test_followon_receiver_has_its_own_canonical_admission(self):
         scope=self.scope
         self.assertTrue(admission.admitted_receiver(self.manifest,self.jobkey,scope))

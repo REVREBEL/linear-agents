@@ -106,11 +106,17 @@ def admitted_job(manifest, record):
             return False
         task_path = ledger.get("taskFile")
         root = ledger["repositoryRoot"]
-        if (not isinstance(task_path, str) or
-            not task_path.startswith(root + "/.linear-agent/projects/") or
-            not task_path.endswith(".json") or
-            os.path.normpath(task_path) != task_path or
-            "/../" in task_path):
+        if agent == "mock":
+            delivery = ledger.get("deliveryId", "")
+            if (not DIGEST.fullmatch(delivery) or ledger.get("jobId") != delivery or
+                    task_path != str(pathlib.Path(LEDGER).parent / "mock" / (delivery + ".json")) or
+                    not UUID.fullmatch(ledger.get("agentSessionId", ""))):
+                return False
+        elif (not isinstance(task_path, str) or
+              not task_path.startswith(root + "/.linear-agent/projects/") or
+              not task_path.endswith(".json") or
+              os.path.normpath(task_path) != task_path or
+              "/../" in task_path):
             return False
         task = regular_json(task_path)
         if not isinstance(task, dict):
@@ -118,8 +124,8 @@ def admitted_job(manifest, record):
         issue = task.get("issueMetadata") or {}
         return (task.get("organizationId") == job["scope"]["tenantId"] and
                 (task.get("issueId") or issue.get("id")) == job["scope"]["issueId"] and
-                (task.get("agentSessionId") is None or
-                 task.get("agentSessionId") == ledger.get("agentSessionId")))
+                (task.get("agentSessionId") == ledger.get("agentSessionId") or
+                 (agent != "mock" and task.get("agentSessionId") is None)))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, UnicodeError, json.JSONDecodeError):
         return False
 

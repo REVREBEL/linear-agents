@@ -180,3 +180,7 @@ independently validate the same review-inbox claim before allowing recall:
   authorize or trigger promotion.
 
 Keep the Python and Node predicates and their regression tests in parity.
+
+### Mock source admission
+
+Both the Python IPC gate and Node promotion worker require a Mock source to match the mapped repository, issue, tenant, canonical ledger key, exact 64-hex delivery/job identity, retained protected `mock/<delivery>.json` runtime envelope, and nonempty matching UUID session. A workspace inbox, missing envelope, or different delivery is rejected; other source and receiver policies are unchanged. Mock's session callback does not clear the envelope. Complete the source issue only after the approved source is pinned and the retention-capable release is active; the protected completion hint then retains the envelope durably for promotion.

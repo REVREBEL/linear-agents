@@ -1,5 +1,5 @@
-import { isValidMockCompletionUrl } from "../integrations/mock-completion-url.mjs";
 #!/usr/bin/env node
+import { isValidMockCompletionUrl } from "../integrations/mock-completion-url.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";

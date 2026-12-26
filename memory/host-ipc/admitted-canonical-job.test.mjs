@@ -100,3 +100,15 @@ test("receiver recall scope is derived from canonical task and ledger without so
       f===receiverDir?changed:receiverTask}),null);
   }
 });
+
+test("Mock source must match its exact protected runtime envelope and session",async()=>{
+  const id="a".repeat(64),key="mock:"+id,session="539c1b56-0f21-442a-8252-e648c3a0cc90";
+  const pin={jobKey:key,trustedJob:{jobId:id,scope:{...record.trustedJob.scope,agentId:"mock"}}};
+  const filename=ledgerRoot.replace(/job-state$/,"mock/")+id+".json";
+  const l={...state,key,agent:"mock",deliveryId:id,jobId:id,taskFile:filename,state:"awaiting_external",agentSessionId:session};
+  const p={...payload,agentSessionId:session};
+  const check=(ledger=l,task=p)=>admittedCanonicalJob(config,pin,{read:async f=>f.endsWith("/state.json")?ledger:f===filename?task:null});
+  assert.equal(await check(),true);
+  for(const patch of [{taskFile:task},{taskFile:filename.replace(id,"b".repeat(64))},{deliveryId:"../bad"},{agentSessionId:null},{repositoryRoot:"/tmp/unknown"}])assert.equal(await check({...l,...patch}),false);
+  for(const patch of [{agentSessionId:null},{agentSessionId:"foreign"},{issueId:"foreign"},{organizationId:"foreign"}])assert.equal(await check(l,{...p,...patch}),false);
+});

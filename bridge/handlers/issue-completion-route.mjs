@@ -43,6 +43,14 @@ export function createIssueCompletionRoute({
       ? completionOutcome.jobKey : null;
     const uncertain=typeof onIssueCompletionHint==="function" &&
       completionOutcome?.status!=="denied" && approvedJobKey===null;
+    async function preserveOriginalTask(record) {
+      const preserve=record.memoryVerificationPending===true ||
+        record.key===approvedJobKey || uncertain;
+      if (preserve && record.memoryVerificationPending !== true) {
+        await jobStore.transition(record.key, record.state, { memoryVerificationPending: true });
+      }
+      return preserve;
+    }
     const records = await jobStore.findByIssueId(issueId);
     let cleaned = 0;
     let retained = 0;
@@ -72,6 +80,11 @@ export function createIssueCompletionRoute({
           ? path.join(mockJobsDir, `${deliveryId}.json`) : null;
         const file = typeof record.taskFile === "string" ? path.resolve(record.taskFile) : null;
         if (!expectedFile || file !== expectedFile) continue;
+        // The same durable retention contract applies to protected Mock sources.
+        if (await preserveOriginalTask(record)) {
+          retained++;
+          continue;
+        }
         try {
           const stat = await fs.lstat(file);
           if (!stat.isFile() || stat.isSymbolicLink()) continue;
@@ -97,14 +110,7 @@ export function createIssueCompletionRoute({
       // Persist a root-accepted retention decision BEFORE acknowledging it.
       // Replayed callbacks may see denied/timeout root hints while a durable
       // native commit is pending; they must never erase the original task.
-      const preserveOriginalTask=record.memoryVerificationPending===true ||
-        record.key===approvedJobKey || uncertain;
-      if (preserveOriginalTask && record.memoryVerificationPending !== true) {
-        await jobStore.transition(record.key, record.state, {
-          memoryVerificationPending: true,
-        });
-      }
-      if (preserveOriginalTask) {
+      if (await preserveOriginalTask(record)) {
         retained++;
         continue;
       }
